@@ -18,7 +18,6 @@ import com.laul.lauwell.core.record.Measurement
 import com.laul.lauwell.core.record.RecordRepository
 import com.laul.lauwell.core.healthconnect.SyncWindowDays
 import com.laul.lauwell.core.summary.DayHistory
-import com.laul.lauwell.feature.log.dayLabel
 import com.laul.lauwell.core.summary.ago
 import com.laul.lauwell.core.record.periodStats
 import com.laul.lauwell.core.ui.chart.ChartSpec
@@ -44,6 +43,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Whether the detail screen can read the metric from Health Connect. */
 sealed interface HealthAccess {
@@ -285,4 +285,14 @@ internal fun entryWhen(entry: Measurement, clock: Clock): String {
     return "${dayLabel(at.toLocalDate(), LocalDate.now(clock))} · ${at.format(EntryTime)}"
 }
 
+/** "Today", "Yesterday", or "Tue 20 Oct". */
+internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> day.format(DayFormat)
+}
+
 private val EntryTime = DateTimeFormatter.ofPattern("HH:mm")
+
+// English names: the line around them is English (as in DayList).
+private val DayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)

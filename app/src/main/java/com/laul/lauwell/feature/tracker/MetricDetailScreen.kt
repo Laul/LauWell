@@ -115,7 +115,7 @@ private fun MetricDetail(metric: MetricDefinition) {
             BasicText(state.latestWhen ?: "No data yet", style = type.caption.copy(color = colors.ink2))
         }
         // A metric you log yourself: logging is the screen's main action.
-        if (metric.isManual && metric.prompt != null) {
+        if (metric.canLog) {
             FilledButton("Log ${metric.label.lowercase()}", onClick = { logging = true })
         }
 

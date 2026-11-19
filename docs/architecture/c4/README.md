@@ -39,6 +39,10 @@ Catalog, Record model and the UI kit are used by every component and are left ou
 `BackgroundSync` itself calls `HealthSync`, `HealthDataSource`, `ToggleRepository` and the auth session. Settings reads
 `EntrySync`'s status (waiting, refused, last sync) and clears the local entries on sign-out.
 
+The log entry sheet draws its inputs with the form engine (`core.entry`, M10, 2026-11-18): each loggable metric
+names an entry template in the registry (severity 0–10, faces, number fields), and the planned Add records screen will
+draw one card per metric with the same engine. It adds no service, so the table keeps one row for logging.
+
 In M9 `RecordRepository` gets a Room-backed implementation; the outbox and its sync job to Postgres (`EntrySync`,
 `EntrySyncWorker`, requested by `LauWellApplication` at each foreground) are built. Its callers do not change, so this
 table does not either.

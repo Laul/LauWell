@@ -4,12 +4,12 @@ import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Aggregation
 import com.laul.lauwell.core.catalog.ChartKind
 import com.laul.lauwell.core.catalog.DataSource
+import com.laul.lauwell.core.catalog.EntryTemplate
 import com.laul.lauwell.core.catalog.MetricDefinition
 import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.core.catalog.MiniChartKind
 import com.laul.lauwell.core.catalog.NavScreen
 import com.laul.lauwell.core.catalog.Quantity
-import com.laul.lauwell.core.catalog.RatingPrompt
 import com.laul.lauwell.core.catalog.StorageShape
 import com.laul.lauwell.core.catalog.SubCategory.LifestyleMindAndMood
 
@@ -17,7 +17,7 @@ import com.laul.lauwell.core.catalog.SubCategory.LifestyleMindAndMood
 object MindMetrics {
 
     /**
-     * A self-rating from 1 (awful) to 5 (great), logged as often as you like. A day keeps its lowest,
+     * A self-rating from 1 (awful) to 5 (great), picked as a face, logged as often as you like. A day keeps its lowest,
      * mean and highest entry, drawn as a range bar with the mean marked. The first manual entry
      * (Notion: *Mood end-to-end*).
      */
@@ -33,7 +33,7 @@ object MindMetrics {
         aggregation = Aggregation.MinAverageMax,
         chartKind = ChartKind.RangeBar,
         miniChart = MiniChartKind.Line,
-        prompt = RatingPrompt("How do you feel right now?", lowLabel = "1 · Awful", highLabel = "5 · Great"),
+        entry = EntryTemplate.Faces(listOf("Awful", "Bad", "Okay", "Good", "Great")),
     )
 
     val all: List<MetricDefinition> = listOf(Mood)

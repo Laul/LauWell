@@ -22,9 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.catalog.MiniChartKind
+import com.laul.lauwell.core.entry.PreviousValue
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 // Design reference: the Today, Tracker, quick-log and Steps screens of the locked design (13b).
@@ -92,25 +94,26 @@ private fun ComponentsPreview() {
     }
 }
 
-@Preview(name = "Sheet light", widthDp = 360, heightDp = 640)
-@Preview(name = "Sheet dark", widthDp = 360, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Entry inputs light", widthDp = 360, heightDp = 760)
+@Preview(name = "Entry inputs dark", widthDp = 360, heightDp = 760, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun QuickLogSheetPreview() {
+private fun EntryInputsPreview() {
     LauWellTheme {
-        var rating by remember { mutableStateOf<Int?>(6) }
-        // The sheet without its window: previews don't draw dialogs.
-        Box(Modifier.fillMaxSize().background(LauWellTheme.colors.bg), contentAlignment = Alignment.BottomCenter) {
-            SheetSurface {
-                Column(verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xxs)) {
-                    CategoryLine(Category.Symptoms, "Symptoms · Systemic")
-                    BasicText("Fatigue", style = LauWellTheme.typography.headline.copy(color = LauWellTheme.colors.ink))
-                    BasicText(
-                        "How tired do you feel right now?",
-                        style = LauWellTheme.typography.body.copy(color = LauWellTheme.colors.ink2),
-                    )
-                }
-                PipRating(rating, { rating = it }, Category.Symptoms, "1 · Rested", "10 · Exhausted")
-                FilledButton("Save · ${rating ?: "–"}/10", onClick = {}, enabled = rating != null)
+        // Design board K: the severity stepper, mood faces and blood pressure fields.
+        var severity by remember { mutableStateOf<Int?>(6) }
+        var mood by remember { mutableStateOf<Int?>(4) }
+        var systolic by remember { mutableStateOf("118") }
+        var diastolic by remember { mutableStateOf("") }
+        Column(
+            modifier = Modifier.fillMaxSize().background(LauWellTheme.colors.bg).padding(LauWellTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.lg),
+        ) {
+            SeverityStepper(severity, { severity = it }, Category.Symptoms, PreviousValue(4, "yesterday"))
+            SeverityStepper(null, {}, Category.Symptoms, previous = null)
+            FaceRating(mood, { mood = it }, Category.Lifestyle, 1..5, listOf("Awful", "Bad", "Okay", "Good", "Great"))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NumberField("Systolic", "mmHg", systolic, { systolic = it }, Category.Vitals, Modifier.weight(1f))
+                NumberField("Diastolic", "mmHg", diastolic, { diastolic = it }, Category.Vitals, Modifier.weight(1f))
             }
         }
     }

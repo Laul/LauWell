@@ -8,8 +8,8 @@ import org.junit.Test
 class QuickLogTest {
 
     @Test
-    fun `only metrics that exist and have an entry sheet become chips`() {
-        // Fatigue, ostomy output and symptom aren't in the registry yet; blood pressure has no sheet yet.
+    fun `only metrics that exist and can be logged become chips`() {
+        // Fatigue, ostomy output and symptom aren't in the registry yet; blood pressure waits for the manual vs device rule.
         assertEquals(listOf(Mood), quickLogChips(DefaultQuickLog, MetricRegistry.all))
     }
 

@@ -12,8 +12,8 @@ val DefaultQuickLog: List<MetricId> = listOf(
     "fatigue", "blood_pressure", "ostomy_output_volume", "mood", "symptom",
 ).map(::MetricId)
 
-/** The quick-log chips: the metrics of [ids] that are [visible] and have an entry sheet (a rating, for now), in order. */
+/** The quick-log chips: the metrics of [ids] that are [visible] and can be logged ([MetricDefinition.canLog]), in order. */
 fun quickLogChips(ids: List<MetricId>, visible: List<MetricDefinition>): List<MetricDefinition> {
     val byId = visible.associateBy { it.id }
-    return ids.distinct().mapNotNull { byId[it] }.filter { it.isManual && it.prompt != null }
+    return ids.distinct().mapNotNull { byId[it] }.filter { it.canLog }
 }

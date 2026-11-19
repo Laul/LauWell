@@ -21,6 +21,12 @@ data class LauWellShapes(
     val sheet: RoundedCornerShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
     /** Progress tracks and the sheet handle. */
     val bar: RoundedCornerShape = RoundedCornerShape(2.dp),
+    /** An entry card's input boxes: a number field, a face (design board K). */
+    val field: RoundedCornerShape = RoundedCornerShape(12.dp),
+    /** The severity stepper's − and + buttons. */
+    val stepButton: RoundedCornerShape = RoundedCornerShape(16.dp),
+    /** One step of the severity meter. */
+    val meterStep: RoundedCornerShape = RoundedCornerShape(6.dp),
 )
 
 /** Border widths from the locked design. */

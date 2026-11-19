@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /**
@@ -78,68 +77,6 @@ fun SegmentedSelector(
         }
     }
 }
-
-/**
- * A self-rating: one outlined pip per step of [scale], in rows of five (1–10 is two rows, 1–5 one),
- * the chosen one filled in the category `fg`, with labelled ends ("1 · Rested", "10 · Exhausted").
- *
- * @param value the chosen pip, or null before the first tap.
- */
-@Composable
-fun PipRating(
-    value: Int?,
-    onValueChange: (Int) -> Unit,
-    category: Category,
-    lowLabel: String,
-    highLabel: String,
-    modifier: Modifier = Modifier,
-    scale: IntRange = 1..10,
-) {
-    val colors = LauWellTheme.colors
-    val categoryColor = colors.forCategory(category)
-    val shape = LauWellTheme.shapes.control
-    val gap = LauWellTheme.spacing.xs
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            scale.chunked(PipsPerRow).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { n ->
-                        val selected = n == value
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(shape)
-                                .background(if (selected) categoryColor.fg else Color.Transparent)
-                                .border(
-                                    LauWellTheme.strokes.control,
-                                    if (selected) categoryColor.fg else categoryColor.stroke,
-                                    shape,
-                                )
-                                .selectable(selected = selected, role = Role.RadioButton, onClick = { onValueChange(n) }),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BasicText(
-                                text = n.toString(),
-                                style = LauWellTheme.typography.metric.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) colors.bg else colors.ink,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(text = lowLabel, style = LauWellTheme.typography.caption.copy(color = colors.ink2))
-            BasicText(text = highLabel, style = LauWellTheme.typography.caption.copy(color = colors.ink2))
-        }
-    }
-}
-
-private const val PipsPerRow = 5
 
 /** One segment of an [IconToggle]. */
 data class IconToggleOption(@DrawableRes val icon: Int, val label: String)

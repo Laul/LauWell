@@ -1,0 +1,104 @@
+package com.laul.lauwell.core.entry
+
+import com.laul.lauwell.core.catalog.EntryTemplate
+import com.laul.lauwell.core.catalog.MetricDefinition
+import com.laul.lauwell.core.record.Measurement
+import com.laul.lauwell.core.record.Provenance
+import com.laul.lauwell.core.record.RecordId
+import com.laul.lauwell.core.record.RecordingMethod
+import com.laul.lauwell.core.record.Source
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * The form engine's rules, apart from drawing (Notion: *Form engine*): what an entry card holds, when
+ * it is saved, and the words the severity stepper shows. A card's values are keyed by
+ * `Quantity.key`; a key is absent until its field is set.
+ */
+
+/** Every quantity has a value: the card is saved. A card with some values only is skipped, like an empty one. */
+fun isComplete(metric: MetricDefinition, values: Map<String, Double>): Boolean =
+    metric.quantities.isNotEmpty() && metric.quantities.all { it.key in values }
+
+/**
+ * The record a complete card becomes, taken [at] (the time of Save): logged by hand, in the offset
+ * where it was taken, so it lands on the right local day. Editing an [original] keeps its id, time,
+ * links, note and creation time, and stamps the edit.
+ */
+fun entryRecord(
+    id: RecordId,
+    metric: MetricDefinition,
+    values: Map<String, Double>,
+    at: ZonedDateTime,
+    clock: Clock,
+    original: Measurement? = null,
+): Measurement {
+    val template = requireNotNull(metric.entry) { "${metric.id} can't be logged by hand" }
+    require(isComplete(metric, values) && values.keys.size == metric.quantities.size) { "${metric.id}: values ${values.keys} don't match its quantities" }
+    metric.quantities.forEach { quantity ->
+        val value = values.getValue(quantity.key)
+        quantity.scale?.let { require(value % 1.0 == 0.0 && value.toInt() in it) { "$value is off ${metric.id}'s scale" } }
+        if (template == EntryTemplate.Numbers) require(value >= 0) { "${metric.id}: ${quantity.key} can't be negative" }
+    }
+    val now = Instant.now(clock)
+    return Measurement(
+        id = id,
+        metric = metric.id,
+        time = original?.time ?: at.toInstant(),
+        zoneOffset = original?.zoneOffset ?: at.offset,
+        values = values,
+        provenance = original?.provenance?.copy(editedAt = now)
+            ?: Provenance(Source.Manual, recordingMethod = RecordingMethod.Manual, recordedAt = now),
+        links = original?.links.orEmpty(),
+        note = original?.note,
+    )
+}
+
+/** The word under a severity (design board K): 0 No symptoms, 1 Barely there, 2–3 Mild, 4–6 Moderate, 7–8 Strong, 9 Severe, 10 Worst. */
+fun severityWord(value: Int): String = when (value) {
+    0 -> "No symptoms"
+    1 -> "Barely there"
+    2, 3 -> "Mild"
+    4, 5, 6 -> "Moderate"
+    7, 8 -> "Strong"
+    9 -> "Severe"
+    10 -> "Worst"
+    else -> throw IllegalArgumentException("$value is off the 0–10 severity scale")
+}
+
+/**
+ * When the previous entry was, as the stepper's hint and comparison say it: "today", "yesterday",
+ * a weekday within the last week ("Mon"), else the date ("12 Nov").
+ */
+fun previousLabel(day: LocalDate, today: LocalDate): String = when {
+    day == today -> "today"
+    day == today.minusDays(1) -> "yesterday"
+    day.isAfter(today.minusDays(7)) -> day.format(WeekdayFormat)
+    else -> day.format(DateFormat)
+}
+
+/** Which way a severity moved since the previous entry; higher is worse. */
+enum class Trend { Same, Worse, Better }
+
+/** The line under the stepper's word: "Same as yesterday", "+2 vs yesterday · worse", "−4 vs Mon · better". */
+data class Comparison(val text: String, val trend: Trend)
+
+fun severityComparison(value: Int, previous: Int, previousLabel: String): Comparison {
+    val change = value - previous
+    return when {
+        change == 0 -> Comparison("Same as $previousLabel", Trend.Same)
+        change > 0 -> Comparison("+$change vs $previousLabel · worse", Trend.Worse)
+        else -> Comparison("−${-change} vs $previousLabel · better", Trend.Better)
+    }
+}
+
+/** The previous entry a stepper shows as its hint: its value and when it was. */
+data class PreviousValue(val value: Int, val label: String)
+
+// English names: the app is in English (as in DayList).
+private val WeekdayFormat = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+private val DateFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

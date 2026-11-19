@@ -2,6 +2,7 @@ package com.laul.lauwell.core.catalog
 
 import androidx.health.connect.client.records.HeartRateRecord
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics
+import com.laul.lauwell.core.catalog.metrics.MindMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -80,5 +81,32 @@ class MetricDefinitionTest {
     fun `category comes from the sub-category`() {
         val metric = metric(SubCategory.SymptomsPain, StorageShape.Event)
         assertEquals(Category.Symptoms, metric.category)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `a severity is one quantity on 0 to 10`() {
+        MetricDefinition(
+            MetricId("x"), "X", SubCategory.SymptomsSystemic, StorageShape.Measurement,
+            icon = 0, sources = setOf(DataSource.Manual), screens = setOf(NavScreen.Tracker),
+            quantities = listOf(Quantity(key = "value", label = "X", unit = "/10", scale = 1..10)),
+            entry = EntryTemplate.Severity,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `only a manual metric has an entry template`() {
+        MetricDefinition(
+            MetricId("x"), "X", SubCategory.VitalsMetabolic, StorageShape.Measurement,
+            icon = 0, sources = setOf(DataSource.Wearable), screens = setOf(NavScreen.Tracker),
+            quantities = listOf(quantity("a")), entry = EntryTemplate.Numbers,
+        )
+    }
+
+    @Test
+    fun `a metric also read from Health Connect is not offered for logging yet`() {
+        assertEquals(true, MindMetrics.Mood.canLog)
+        // Blood pressure has its template, but waits for the manual vs device rule.
+        assertEquals(false, CardiovascularMetrics.BloodPressure.canLog)
+        assertEquals(false, CardiovascularMetrics.HeartRate.canLog)
     }
 }

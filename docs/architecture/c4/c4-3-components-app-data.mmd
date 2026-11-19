@@ -7,6 +7,8 @@
 %% Built 2026-11-11 (Sync entries, part 1): the outbox in Room and EntrySync (EntrySyncWorker, HttpSyncApi), run at each
 %% foreground against the deployed sync API.
 %% Built 2026-11-11 (Move Mood): RecordRepository on Room; the Mood entries copied from Firestore, then Firestore removed.
+%% Built 2026-11-18 (Form engine, M10): each loggable metric names an entry template in the registry (severity 0-10,
+%% faces, number fields); one form draws it for the quick-log sheet and, planned, the Add records screen.
 %% Solid = built, dashed = planned, amber = built and being removed.
 flowchart LR
   classDef shell fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
@@ -40,7 +42,9 @@ flowchart LR
 
   subgraph ENTERED["Entered data path"]
     direction TB
-    LOG["<b>Log entry sheet</b>"]:::scr
+    ADD["<b>Add records</b><br/>planned (M10): pick metrics,<br/>one card each, Save N entries"]:::planned
+    LOG["<b>Log entry sheet</b><br/>a metric already known"]:::scr
+    FORM["<b>Form engine</b><br/>EntryFields: the metric's entry<br/>template (severity, faces,<br/>numbers) drawn as inputs;<br/>entryRecord at Save"]:::dom
     RECR["<b>RecordRepository</b><br/>RoomRecordRepository: writes<br/>locally and queues the change"]:::data
     AUTHR["<b>AuthRepository</b><br/>session uid"]:::data
   end
@@ -69,7 +73,10 @@ flowchart LR
   SYNC -.->|"same incremental sync"| RAW
   RAW -.-> EROOM
 
+  LOG -->|"draws its inputs"| FORM
+  ADD -.->|"one card per metric"| FORM
   LOG -->|"save / delete"| RECR
+  ADD -.->|"save N entries"| RECR
   RECR <-->|"save, delete, live reads"| EROOM
   AUTHR -->|"uid"| RECR
   RECR -->|"request a run"| OUTB

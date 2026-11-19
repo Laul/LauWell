@@ -60,8 +60,8 @@ data class MetricDefinition(
      * evening before to 18:00, so a night is never cut at midnight.
      */
     val nightly: Boolean = false,
-    /** How the quick-log sheet asks for a self-rating; set on every metric with a rating [Quantity.scale]. */
-    val prompt: RatingPrompt? = null,
+    /** How it is logged by hand (Add records, the quick-log sheet); null when it can't be. */
+    val entry: EntryTemplate? = null,
 ) {
     val category: Category get() = subCategory.category
 
@@ -80,13 +80,20 @@ data class MetricDefinition(
         require(healthConnectTypes.isEmpty() || DataSource.Wearable in sources) {
             "$id: only a wearable metric is read from Health Connect"
         }
-        require((quantities.singleOrNull()?.scale != null) == (prompt != null)) {
-            "$id: a rating is one quantity with a scale, and a prompt"
-        }
+        require(entry == null || DataSource.Manual in sources) { "$id: only a manual metric has an entry template" }
+        entry?.let { requireFits(it, quantities, id) }
     }
 
-    /** Can be logged by hand: offered in Quick log and on its detail screen. */
+    /** Its records can come from you, as opposed to a device or a computation. */
     val isManual: Boolean get() = DataSource.Manual in sources
+
+    /**
+     * Offered for logging: Add records, the quick-log chips and the detail screen's Log button. A
+     * metric also read from Health Connect waits for the rule on manual vs device values (Notion:
+     * *Manual vs device rule for metrics with both sources*): until then its entries would be saved
+     * but never shown, since its summaries come from Health Connect only.
+     */
+    val canLog: Boolean get() = entry != null && healthConnectTypes.isEmpty()
 
     /**
      * Has a latest value to show on a pinned tile (value and unit; goal progress when it has a
@@ -94,12 +101,6 @@ data class MetricDefinition(
      */
     val canPin: Boolean get() = quantities.isNotEmpty() && aggregation != null
 }
-
-/**
- * The quick-log sheet's wording for a self-rating (design: the fatigue sheet): the [question] under
- * the title, and what each end of the scale means ("1 · Awful", "5 · Great").
- */
-data class RatingPrompt(val question: String, val lowLabel: String, val highLabel: String)
 
 /** Where a metric's records come from. */
 enum class DataSource {
@@ -127,8 +128,8 @@ enum class NavScreen { Tracker, Records, Care }
  *   it (time awake during the night).
  * @param normalRange generic adult clinical range (Vitals); null when there is no meaningful one.
  *   User-configurable targets are backlog.
- * @param scale the whole-number range of a self-rating (mood 1..5): the entry sheet's pips and a
- *   fixed chart axis. Null for measured values.
+ * @param scale the whole-number range of a self-rating (mood 1..5, a symptom 0..10): the steps of
+ *   its [EntryTemplate] and a fixed chart axis. Null for measured values.
  */
 data class Quantity(
     val key: String,

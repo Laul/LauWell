@@ -7,6 +7,7 @@ import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Aggregation
 import com.laul.lauwell.core.catalog.ChartKind
 import com.laul.lauwell.core.catalog.DataSource
+import com.laul.lauwell.core.catalog.EntryTemplate
 import com.laul.lauwell.core.catalog.MetricDefinition
 import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.core.catalog.MiniChartKind
@@ -91,6 +92,7 @@ object CardiovascularMetrics {
                 normalRange = 60.0..80.0,
             ),
         ),
+        entry = EntryTemplate.Numbers,
         aggregation = Aggregation.Average,
         chartKind = ChartKind.RangeBar, // one bar from diastolic to systolic
         miniChart = MiniChartKind.Range,
