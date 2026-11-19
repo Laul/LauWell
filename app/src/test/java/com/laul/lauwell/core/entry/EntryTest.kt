@@ -1,16 +1,10 @@
 package com.laul.lauwell.core.entry
 
-import com.laul.lauwell.core.catalog.DataSource
-import com.laul.lauwell.core.catalog.EntryTemplate
-import com.laul.lauwell.core.catalog.MetricDefinition
-import com.laul.lauwell.core.catalog.MetricId
-import com.laul.lauwell.core.catalog.NavScreen
 import com.laul.lauwell.core.catalog.Quantity
-import com.laul.lauwell.core.catalog.StorageShape
-import com.laul.lauwell.core.catalog.SubCategory
 import com.laul.lauwell.core.catalog.metrics.ActivityMetrics.Steps
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
+import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.core.record.LinkRelation
 import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.record.RecordLink
@@ -33,18 +27,6 @@ class EntryTest {
     private val clock = Clock.fixed(Instant.parse("2026-11-18T15:00:00Z"), zone)
     private val now = ZonedDateTime.now(clock)
 
-    /** A symptom on the severity template, as the catalogue's fatigue will be. */
-    private val Fatigue = MetricDefinition(
-        id = MetricId("fatigue"),
-        label = "Fatigue",
-        subCategory = SubCategory.SymptomsSystemic,
-        shape = StorageShape.Measurement,
-        icon = 0,
-        sources = setOf(DataSource.Manual),
-        screens = setOf(NavScreen.Tracker),
-        quantities = listOf(Quantity(key = "value", label = "Fatigue", unit = "/10", scale = 0..10)),
-        entry = EntryTemplate.Severity,
-    )
 
     @Test
     fun `a card is saved only when every value is set`() {

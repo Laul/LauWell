@@ -5,6 +5,7 @@ import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.metrics.ActivityMetrics
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics
 import com.laul.lauwell.core.catalog.metrics.SleepMetrics
+import com.laul.lauwell.core.catalog.metrics.SymptomMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,9 +15,9 @@ class PinnedMetricsTest {
 
     @Test
     fun `the defaults show what the registry has, in their order`() {
-        // Fatigue and ostomy output land with their features.
+        // Ostomy output lands with its feature.
         assertEquals(
-            listOf(ActivityMetrics.Steps, CardiovascularMetrics.RestingHeartRate, SleepMetrics.SleepDuration, CardiovascularMetrics.BloodPressure),
+            listOf(ActivityMetrics.Steps, CardiovascularMetrics.RestingHeartRate, SleepMetrics.SleepDuration, SymptomMetrics.Fatigue, CardiovascularMetrics.BloodPressure),
             pinnedTiles(DefaultPinned, visible),
         )
     }

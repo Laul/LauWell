@@ -4,6 +4,7 @@ import com.laul.lauwell.core.catalog.metrics.ActivityMetrics
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics
 import com.laul.lauwell.core.catalog.metrics.MindMetrics
 import com.laul.lauwell.core.catalog.metrics.SleepMetrics
+import com.laul.lauwell.core.catalog.metrics.SymptomMetrics
 
 /**
  * Every metric the app knows about. Adding a tracker means adding its [MetricDefinition] to one
@@ -14,7 +15,7 @@ import com.laul.lauwell.core.catalog.metrics.SleepMetrics
  */
 object MetricRegistry {
 
-    val all: List<MetricDefinition> = CardiovascularMetrics.all + ActivityMetrics.all + SleepMetrics.all + MindMetrics.all
+    val all: List<MetricDefinition> = CardiovascularMetrics.all + ActivityMetrics.all + SleepMetrics.all + MindMetrics.all + SymptomMetrics.all
 
     private val byId: Map<MetricId, MetricDefinition> = all.associateBy { it.id }
 
