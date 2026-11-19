@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,8 +31,14 @@ import com.laul.lauwell.R
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /**
+ * What the "+" in a tab's header does: open Add records (design board K). Provided by the nav host
+ * for the tab shown; null (the default) leaves the "+" out.
+ */
+val LocalAddRecords = compositionLocalOf<(() -> Unit)?> { null }
+
+/**
  * The header of the four tabs (design 20b): the title — on Today, the date [eyebrow] over the
- * greeting — then search and the gear that opens Settings on the right, and an optional [toolbar]
+ * greeting — then search, the gear that opens Settings and the "+" that opens Add records on the right, and an optional [toolbar]
  * row under it (Tracker). It stays put above the tab's scrolling content. Search is drawn disabled
  * while [onSearch] is null: global search isn't built yet.
  */
@@ -68,6 +75,7 @@ fun AppHeader(
             }
             IconAction(R.drawable.ic_search, "Search", onClick = onSearch ?: {}, enabled = onSearch != null)
             IconAction(R.drawable.ic_settings, "Settings", onClick = onOpenSettings)
+            LocalAddRecords.current?.let { IconAction(R.drawable.ic_add, "Add records", onClick = it) }
         }
         if (toolbar != null) {
             Row(

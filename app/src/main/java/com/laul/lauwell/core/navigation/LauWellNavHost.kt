@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,9 @@ import com.laul.lauwell.core.di.appViewModel
 import com.laul.lauwell.core.ui.LocalWideWindow
 import com.laul.lauwell.core.ui.PhoneContentMaxWidth
 import com.laul.lauwell.core.ui.isWideWindow
+import com.laul.lauwell.core.ui.components.LocalAddRecords
+import com.laul.lauwell.feature.add.AddFrom
+import com.laul.lauwell.feature.add.AddRecordsScreen
 import com.laul.lauwell.feature.care.CareScreen
 import com.laul.lauwell.feature.onboarding.HealthConnectGrantScreen
 import com.laul.lauwell.feature.onboarding.OnboardingViewModel
@@ -47,7 +51,7 @@ import com.laul.lauwell.feature.tracker.TrackerListDetail
 import com.laul.lauwell.feature.tracker.TrackerScreen
 
 /**
- * Root navigation: the four tabs, each a nested graph, plus Settings. The one place that knows
+ * Root navigation: the four tabs, each a nested graph, plus Settings and Add records. The one place that knows
  * every screen. The tabs sit in the [BottomNavBar], or in the [NavRail] on a wide window
  * ([isWideWindow]: the Fold open, or a phone on its side); there, Today shows its dashboard, Tracker its
  * week board, a metric opens beside the Tracker list, and the other screens keep their phone layout, centred at [PhoneContentMaxWidth], until they have a wide one.
@@ -79,7 +83,9 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
         val bottomBar = showBar && !wide
         // One tree for both layouts, so the NavHost (and each screen's state) stays put when the window
         // changes width: folding or unfolding only adds or removes the rail and the bottom bar.
-        CompositionLocalProvider(LocalWideWindow provides wide) {
+        // The "+" in the shown tab's header opens Add records with that tab's categories first.
+        val addRecords: (() -> Unit)? = remember(selectedTab) { selectedTab?.let { tab -> { navController.navigate(Routes.addRecords(tab.route)) } } }
+        CompositionLocalProvider(LocalWideWindow provides wide, LocalAddRecords provides addRecords) {
             Row(Modifier.fillMaxSize()) {
                 if (rail) NavRail(selected = selectedTab, onSelect = onSelect)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -156,6 +162,17 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                     SettingsScreen(
                                         onBack = navController::popBackStack,
                                         onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
+                                    )
+                                }
+                            }
+                            composable(
+                                Routes.ADD_RECORDS,
+                                arguments = listOf(navArgument(Routes.ADD_FROM_ARG) { type = NavType.StringType; defaultValue = AddFrom.Today.key }),
+                            ) { entry ->
+                                PhoneWidth {
+                                    AddRecordsScreen(
+                                        from = AddFrom.fromKey(entry.arguments?.getString(Routes.ADD_FROM_ARG)),
+                                        onClose = navController::popBackStack,
                                     )
                                 }
                             }

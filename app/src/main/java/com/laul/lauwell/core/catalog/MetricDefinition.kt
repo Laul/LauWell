@@ -62,6 +62,8 @@ data class MetricDefinition(
     val nightly: Boolean = false,
     /** How it is logged by hand (Add records, the quick-log sheet); null when it can't be. */
     val entry: EntryTemplate? = null,
+    /** Other names Add records' search finds it by ("BP"), shown as "also “BP”" when they match. */
+    val aliases: List<String> = emptyList(),
 ) {
     val category: Category get() = subCategory.category
 

@@ -34,6 +34,12 @@ object Routes {
     /** The Health Connect grant screen: once after sign-in, then from Settings; no bottom bar. */
     const val HEALTH_CONNECT = "health-connect"
 
+    /** Add records, from a tab's "+"; no bottom bar. [ADD_FROM_ARG] is the tab, which decides what opens first. */
+    const val ADD_FROM_ARG = "from"
+    const val ADD_RECORDS = "add-records?$ADD_FROM_ARG={$ADD_FROM_ARG}"
+
+    fun addRecords(from: String): String = "add-records?$ADD_FROM_ARG=$from"
+
     const val METRIC_ID_ARG = "metricId"
     const val METRIC_DETAIL = "metric/{$METRIC_ID_ARG}"
 

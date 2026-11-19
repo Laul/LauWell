@@ -93,6 +93,7 @@ object CardiovascularMetrics {
             ),
         ),
         entry = EntryTemplate.Numbers,
+        aliases = listOf("BP"),
         aggregation = Aggregation.Average,
         chartKind = ChartKind.RangeBar, // one bar from diastolic to systolic
         miniChart = MiniChartKind.Range,

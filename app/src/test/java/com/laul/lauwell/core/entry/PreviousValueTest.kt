@@ -1,7 +1,6 @@
-package com.laul.lauwell.feature.log
+package com.laul.lauwell.core.entry
 
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
-import com.laul.lauwell.core.entry.PreviousValue
 import com.laul.lauwell.core.record.Measurement
 import com.laul.lauwell.core.record.Provenance
 import com.laul.lauwell.core.record.RecordId
