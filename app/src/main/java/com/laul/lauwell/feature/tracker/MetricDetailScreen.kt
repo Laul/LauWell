@@ -34,6 +34,7 @@ import com.laul.lauwell.core.di.appViewModel
 import com.laul.lauwell.core.record.main
 import com.laul.lauwell.core.ui.chart.Chart
 import com.laul.lauwell.core.ui.chart.ChartPeriod
+import com.laul.lauwell.core.ui.components.AddAction
 import com.laul.lauwell.core.ui.components.CategoryLine
 import com.laul.lauwell.core.ui.components.FilledButton
 import com.laul.lauwell.core.ui.components.LauWellIcon
@@ -66,12 +67,17 @@ import com.laul.lauwell.core.ui.chart.partAlpha
 @Composable
 fun MetricDetailScreen(metricId: String, onBack: () -> Unit) {
     val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
+    // A metric you log yourself: its "+" opens the quick-log sheet for it.
+    var logging by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(
             title = metric?.label ?: "Not found",
             onBack = onBack,
             modifier = Modifier.padding(horizontal = LauWellTheme.spacing.xs),
+            action = if (metric?.canLog == true) {
+                { AddAction("Log ${metric.label.lowercase()}", onClick = { logging = true }) }
+            } else null,
         )
         if (metric == null) {
             ScreenColumn {
@@ -81,13 +87,13 @@ fun MetricDetailScreen(metricId: String, onBack: () -> Unit) {
                 )
             }
         } else {
-            MetricDetail(metric)
+            MetricDetail(metric, logging = logging, onLoggingDone = { logging = false })
         }
     }
 }
 
 @Composable
-private fun MetricDetail(metric: MetricDefinition) {
+private fun MetricDetail(metric: MetricDefinition, logging: Boolean, onLoggingDone: () -> Unit) {
     // One per metric: list + detail (Fold open) shows several in turn on the same screen.
     val viewModel = appViewModel(key = "metric-detail:${metric.id.value}") {
         MetricDetailViewModel(metric, healthDataSource, healthSync, summaryStore, dayHistory, recordRepository, Clock.systemDefaultZone())
@@ -101,7 +107,6 @@ private fun MetricDetail(metric: MetricDefinition) {
 
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
-    var logging by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Measurement?>(null) }
     ScreenColumn {
         Column(verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
@@ -114,11 +119,6 @@ private fun MetricDetail(metric: MetricDefinition) {
             }
             BasicText(state.latestWhen ?: "No data yet", style = type.caption.copy(color = colors.ink2))
         }
-        // A metric you log yourself: logging is the screen's main action.
-        if (metric.canLog) {
-            FilledButton("Log ${metric.label.lowercase()}", onClick = { logging = true })
-        }
-
         when (val access = state.access) {
             is HealthAccess.NeedsPermission -> AccessPanel(
                 "LauWell needs your permission to read ${metric.label.lowercase()} from Health Connect.",
@@ -159,7 +159,7 @@ private fun MetricDetail(metric: MetricDefinition) {
         metric = metric.takeIf { logging || editing != null },
         entry = editing,
         onDismiss = {
-            logging = false
+            onLoggingDone()
             editing = null
         },
     )

@@ -76,7 +76,7 @@ fun AppHeader(
             }
             IconAction(R.drawable.ic_search, "Search", onClick = onSearch ?: {}, enabled = onSearch != null)
             IconAction(R.drawable.ic_settings, "Settings", onClick = onOpenSettings)
-            LocalAddRecords.current?.let { AddAction(onClick = it, modifier = Modifier.padding(start = spacing.xxs)) }
+            LocalAddRecords.current?.let { AddAction("Add records", onClick = it, modifier = Modifier.padding(start = spacing.xxs)) }
         }
         if (toolbar != null) {
             Row(
@@ -89,9 +89,17 @@ fun AppHeader(
     }
 }
 
-/** The 48dp bar of a pushed screen: back arrow and title (Steps detail, Settings). */
+/**
+ * The 48dp bar of a pushed screen: back arrow and title (Steps detail, Settings), and an optional
+ * [action] at the right end (a metric's "+").
+ */
 @Composable
-fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun TopBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -104,8 +112,12 @@ fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
             text = title,
             style = LauWellTheme.typography.title.copy(color = LauWellTheme.colors.ink),
             maxLines = 1,
-            modifier = Modifier.semantics { heading() },
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
         )
+        action?.invoke()
     }
 }
 
@@ -132,11 +144,11 @@ fun IconAction(
 }
 
 /**
- * The header's "+" opening Add records (design board K): the filled main-action colours on a 44dp
- * rounded square, inside a 48dp touch target.
+ * The filled "+" (design board K): the main-action colours on a 44dp rounded square, inside a 48dp
+ * touch target. In a tab's header it opens Add records; in a metric's top bar, that metric's sheet.
  */
 @Composable
-private fun AddAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AddAction(contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LauWellTheme.colors
     Box(
         modifier = modifier
@@ -151,7 +163,7 @@ private fun AddAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .background(colors.accent),
             contentAlignment = Alignment.Center,
         ) {
-            LauWellIcon(icon = R.drawable.ic_add, contentDescription = "Add records", tint = colors.onAccent, size = 26.dp)
+            LauWellIcon(icon = R.drawable.ic_add, contentDescription = contentDescription, tint = colors.onAccent, size = 26.dp)
         }
     }
 }
