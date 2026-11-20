@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import com.laul.lauwell.core.ui.components.PanelDivider
 import com.laul.lauwell.core.ui.components.ToolbarButton
 import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.theme.LauWellTheme
+import com.laul.lauwell.feature.add.AddToDayPane
 import java.time.Clock
 
 /**
@@ -196,9 +198,18 @@ fun TrackerListDetail(
                     selected = runCatching { MetricId(metricId) }.getOrNull(),
                 )
             }
-            // A fresh detail per metric: its period, scroll and view model start over.
+            // A fresh detail per metric: its period, scroll and view model start over. Its "+" swaps
+            // the detail for "Add to this day" (board H3), the metric on screen ticked.
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                key(metricId) { MetricDetailScreen(metricId = metricId, onBack = onBack) }
+                key(metricId) {
+                    var adding by rememberSaveable { mutableStateOf(false) }
+                    val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
+                    if (adding && metric != null) {
+                        AddToDayPane(metric, onClose = { adding = false })
+                    } else {
+                        MetricDetailScreen(metricId = metricId, onBack = onBack, onAdd = { adding = true })
+                    }
+                }
             }
         }
     }

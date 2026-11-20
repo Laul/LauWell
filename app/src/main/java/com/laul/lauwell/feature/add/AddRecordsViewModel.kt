@@ -34,6 +34,8 @@ class AddRecordsViewModel(
     private val records: RecordRepository,
     private val clock: Clock,
     from: AddFrom,
+    /** Metrics ticked from the start: the one on screen, for the Fold's day pane (board H3). */
+    private val preselected: List<MetricId> = emptyList(),
 ) : ViewModel() {
 
     enum class Step { Pick, Enter }
@@ -53,7 +55,7 @@ class AddRecordsViewModel(
     val expanded: StateFlow<Set<Category>> = _expanded.asStateFlow()
 
     /** The chosen metrics, in the order they were picked: the cards' order. */
-    private val _selected = MutableStateFlow<List<MetricId>>(emptyList())
+    private val _selected = MutableStateFlow(preselected)
     val selected: StateFlow<List<MetricId>> = _selected.asStateFlow()
 
     /** Each card's values, by `Quantity.key`; a metric is absent until something is entered. */
@@ -88,6 +90,14 @@ class AddRecordsViewModel(
         _selected.update { it - id }
         _values.update { it - id }
         if (_selected.value.isEmpty()) _step.value = Step.Pick
+    }
+
+    /** Back to how it opened (the day pane, closed or saved): the starting selection, nothing entered. */
+    fun restart() {
+        _query.value = ""
+        _selected.value = preselected
+        _values.value = emptyMap()
+        _step.value = Step.Pick
     }
 
     fun previous(metric: MetricDefinition): Flow<PreviousValue?> = previousEntry(records, metric, editing = null, clock)

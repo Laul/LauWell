@@ -65,9 +65,10 @@ import com.laul.lauwell.core.ui.chart.partAlpha
  * for its Health Connect permission here until the grant screen exists (PLAN.md → M3).
  */
 @Composable
-fun MetricDetailScreen(metricId: String, onBack: () -> Unit) {
+fun MetricDetailScreen(metricId: String, onBack: () -> Unit, onAdd: (() -> Unit)? = null) {
     val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
-    // A metric you log yourself: its "+" opens the quick-log sheet for it.
+    // A metric you log yourself: its "+" opens the quick-log sheet for it, or [onAdd] when given
+    // (the open Fold's "Add to this day" pane, board H3).
     var logging by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
@@ -76,7 +77,7 @@ fun MetricDetailScreen(metricId: String, onBack: () -> Unit) {
             onBack = onBack,
             modifier = Modifier.padding(horizontal = LauWellTheme.spacing.xs),
             action = if (metric?.canLog == true) {
-                { AddAction("Log ${metric.label.lowercase()}", onClick = { logging = true }) }
+                { AddAction("Log ${metric.label.lowercase()}", onClick = onAdd ?: { logging = true }) }
             } else null,
         )
         if (metric == null) {

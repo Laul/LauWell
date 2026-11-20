@@ -87,19 +87,30 @@ fun AddRecordsScreen(from: AddFrom, onClose: () -> Unit) {
             EnterStep(viewModel, onBack = back, onSaved = onClose)
         }
     }
-    LauWellBottomSheet(visible = confirmDiscard, onDismissRequest = { confirmDiscard = false }) {
+    DiscardSheet(
+        visible = confirmDiscard,
+        detail = "Going back clears the values in your cards. The metrics stay selected.",
+        onDiscard = {
+            confirmDiscard = false
+            viewModel.backToPicker(discard = true)
+        },
+        onKeep = { confirmDiscard = false },
+    )
+}
+
+/** "Discard what you entered?": asked before leaving cards that hold a value. */
+@Composable
+internal fun DiscardSheet(visible: Boolean, detail: String, onDiscard: () -> Unit, onKeep: () -> Unit) {
+    LauWellBottomSheet(visible = visible, onDismissRequest = onKeep) {
         val colors = LauWellTheme.colors
         val type = LauWellTheme.typography
         Column(verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xxs)) {
             BasicText("Discard what you entered?", style = type.headline.copy(fontSize = 22.sp, color = colors.ink))
-            BasicText("Going back clears the values in your cards. The metrics stay selected.", style = type.body.copy(color = colors.ink2))
+            BasicText(detail, style = type.body.copy(color = colors.ink2))
         }
         Column {
-            FilledButton("Discard", onClick = {
-                confirmDiscard = false
-                viewModel.backToPicker(discard = true)
-            })
-            QuietButton("Keep editing", onClick = { confirmDiscard = false })
+            FilledButton("Discard", onClick = onDiscard)
+            QuietButton("Keep editing", onClick = onKeep)
         }
     }
 }
@@ -165,33 +176,43 @@ private fun EnterStep(viewModel: AddRecordsViewModel, onBack: () -> Unit, onSave
     ScreenWithBottomButton(
         title = logLabel(selected.size),
         leading = { IconAction(R.drawable.ic_arrow_back, "Back", onBack) },
-        button = {
-            FilledButton(
-                text = if (count == 0) "Enter a value to save" else saveLabel(count),
-                onClick = {
-                    when (val result = viewModel.save()) {
-                        is AppResult.Success -> onSaved()
-                        is AppResult.Error -> error = result.message ?: "Couldn't save. Try again."
-                        AppResult.Loading -> Unit
-                    }
-                },
-                enabled = count > 0,
-            )
-        },
+        button = { SaveButton(count, viewModel, onSaved, onError = { error = it }) },
     ) {
         error?.let { BasicText(it, style = LauWellTheme.typography.caption.copy(color = LauWellTheme.colors.ink2)) }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            selected.forEach { id ->
-                val metric = MetricRegistry[id] ?: return@forEach
-                EntryCard(metric, values[id].orEmpty(), viewModel)
-            }
+        EntryCards(selected, values, viewModel)
+    }
+}
+
+/** One card per selected metric, in the order they were picked. */
+@Composable
+internal fun EntryCards(selected: List<MetricId>, values: Map<MetricId, Map<String, Double>>, viewModel: AddRecordsViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        selected.forEach { id ->
+            val metric = MetricRegistry[id] ?: return@forEach
+            EntryCard(metric, values[id].orEmpty(), viewModel)
         }
     }
 }
 
+/** "Save N entries" ([count] cards with a value), or "Enter a value to save" while none has one. */
+@Composable
+internal fun SaveButton(count: Int, viewModel: AddRecordsViewModel, onSaved: () -> Unit, onError: (String) -> Unit) {
+    FilledButton(
+        text = if (count == 0) "Enter a value to save" else saveLabel(count),
+        onClick = {
+            when (val result = viewModel.save()) {
+                is AppResult.Success -> onSaved()
+                is AppResult.Error -> onError(result.message ?: "Couldn't save. Try again.")
+                AppResult.Loading -> Unit
+            }
+        },
+        enabled = count > 0,
+    )
+}
+
 /** One metric's card: category line with ×, its name, its inputs from the form engine. */
 @Composable
-private fun EntryCard(metric: MetricDefinition, values: Map<String, Double>, viewModel: AddRecordsViewModel) {
+internal fun EntryCard(metric: MetricDefinition, values: Map<String, Double>, viewModel: AddRecordsViewModel) {
     val colors = LauWellTheme.colors
     val previous by remember(metric.id) { viewModel.previous(metric) }.collectAsStateWithLifecycle(null)
     Panel(contentPadding = PaddingValues(LauWellTheme.spacing.panel)) {
@@ -218,10 +239,11 @@ private fun EntryCard(metric: MetricDefinition, values: Map<String, Double>, vie
 
 /** A full screen outside the tabs: header (a leading action and the title), scrolling content, a bottom bar with one button. */
 @Composable
-private fun ScreenWithBottomButton(
+internal fun ScreenWithBottomButton(
     title: String,
     leading: @Composable () -> Unit,
     button: @Composable () -> Unit,
+    eyebrow: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LauWellTheme.colors
@@ -233,7 +255,10 @@ private fun ScreenWithBottomButton(
             horizontalArrangement = Arrangement.spacedBy(spacing.xxs),
         ) {
             leading()
-            BasicText(title, style = LauWellTheme.typography.headline.copy(fontSize = 26.sp, color = colors.ink), modifier = Modifier.semantics { heading() })
+            Column {
+                eyebrow?.let { BasicText(it.uppercase(), style = LauWellTheme.typography.label.copy(color = colors.ink2), maxLines = 1) }
+                BasicText(title, style = LauWellTheme.typography.headline.copy(fontSize = 26.sp, color = colors.ink), modifier = Modifier.semantics { heading() })
+            }
         }
         Column(
             modifier = Modifier
@@ -388,6 +413,6 @@ private fun CategoryAccordion(
 
 /** A small uppercase label over a block ("FREQUENT", "4 MATCHES"). */
 @Composable
-private fun SmallLabel(text: String) {
+internal fun SmallLabel(text: String) {
     BasicText(text.uppercase(), style = LauWellTheme.typography.label.copy(color = LauWellTheme.colors.ink2, letterSpacing = 1.5.sp))
 }
