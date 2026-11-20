@@ -1,6 +1,7 @@
 package com.laul.lauwell.core.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,7 +76,7 @@ fun AppHeader(
             }
             IconAction(R.drawable.ic_search, "Search", onClick = onSearch ?: {}, enabled = onSearch != null)
             IconAction(R.drawable.ic_settings, "Settings", onClick = onOpenSettings)
-            LocalAddRecords.current?.let { IconAction(R.drawable.ic_add, "Add records", onClick = it) }
+            LocalAddRecords.current?.let { AddAction(onClick = it, modifier = Modifier.padding(start = spacing.xxs)) }
         }
         if (toolbar != null) {
             Row(
@@ -127,6 +128,31 @@ fun IconAction(
         contentAlignment = Alignment.Center,
     ) {
         LauWellIcon(icon = icon, contentDescription = contentDescription, tint = colors.ink)
+    }
+}
+
+/**
+ * The header's "+" opening Add records (design board K): the filled main-action colours on a 44dp
+ * rounded square, inside a 48dp touch target.
+ */
+@Composable
+private fun AddAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LauWellTheme.colors
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(LauWellTheme.shapes.headerAction)
+                .background(colors.accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            LauWellIcon(icon = R.drawable.ic_add, contentDescription = "Add records", tint = colors.onAccent, size = 26.dp)
+        }
     }
 }
 

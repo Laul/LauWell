@@ -27,6 +27,8 @@ data class LauWellShapes(
     val stepButton: RoundedCornerShape = RoundedCornerShape(16.dp),
     /** One step of the severity meter. */
     val meterStep: RoundedCornerShape = RoundedCornerShape(6.dp),
+    /** The filled "+" in a tab's header (design board K). */
+    val headerAction: RoundedCornerShape = RoundedCornerShape(14.dp),
 )
 
 /** Border widths from the locked design. */
