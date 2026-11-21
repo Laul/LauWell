@@ -38,8 +38,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * "Add to this day" (design board H3), in place of a metric's detail on the open Fold: the metric
- * on screen is ticked, the others you can log are one tap away, "All metrics…" opens Add records,
+ * "Add to this day" (design board H3), in place of a metric's detail on the open Fold, opened by the
+ * Tracker header's "+": the metric on screen is ticked (when you can log it), the others you can log are one tap away, "All metrics…" opens Add records,
  * and one card per ticked metric saves together. Entries are taken now (no time field, board K).
  * Closes with [onClose], asking first when a card holds a value, and once saved.
  */
@@ -47,7 +47,7 @@ import java.util.Locale
 @Composable
 fun AddToDayPane(metric: MetricDefinition, onClose: () -> Unit) {
     val viewModel = appViewModel(key = "add-to-day:${metric.id.value}") {
-        AddRecordsViewModel(toggleRepository, recordRepository, Clock.systemDefaultZone(), AddFrom.Tracker, listOf(metric.id))
+        AddRecordsViewModel(toggleRepository, recordRepository, Clock.systemDefaultZone(), AddFrom.Tracker, listOfNotNull(metric.id.takeIf { metric.canLog }))
     }
     val loggable by viewModel.loggable.collectAsStateWithLifecycle()
     val selected by viewModel.selected.collectAsStateWithLifecycle()

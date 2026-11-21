@@ -33,7 +33,8 @@ import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /**
  * What the "+" in a tab's header does: open Add records (design board K). Provided by the nav host
- * for the tab shown; null (the default) leaves the "+" out.
+ * for the tab shown, and overridden by the open Fold's Tracker list + detail ("Add to this day",
+ * board H3); null (the default) leaves the "+" out.
  */
 val LocalAddRecords = compositionLocalOf<(() -> Unit)?> { null }
 
@@ -89,17 +90,9 @@ fun AppHeader(
     }
 }
 
-/**
- * The 48dp bar of a pushed screen: back arrow and title (Steps detail, Settings), and an optional
- * [action] at the right end (a metric's "+").
- */
+/** The 48dp bar of a pushed screen: back arrow and title (Steps detail, Settings). */
 @Composable
-fun TopBar(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
-) {
+fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -117,7 +110,6 @@ fun TopBar(
                 .weight(1f)
                 .semantics { heading() },
         )
-        action?.invoke()
     }
 }
 
@@ -144,11 +136,11 @@ fun IconAction(
 }
 
 /**
- * The filled "+" (design board K): the main-action colours on a 44dp rounded square, inside a 48dp
- * touch target. In a tab's header it opens Add records; in a metric's top bar, that metric's sheet.
+ * The header's filled "+" (design board K): the main-action colours on a 44dp rounded square,
+ * inside a 48dp touch target.
  */
 @Composable
-fun AddAction(contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AddAction(contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LauWellTheme.colors
     Box(
         modifier = modifier

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +43,7 @@ import com.laul.lauwell.core.di.appViewModel
 import com.laul.lauwell.core.settings.TrackerView
 import com.laul.lauwell.core.summary.MetricSummary
 import com.laul.lauwell.core.ui.components.AppHeader
+import com.laul.lauwell.core.ui.components.LocalAddRecords
 import com.laul.lauwell.core.ui.components.IconToggle
 import com.laul.lauwell.core.ui.components.IconToggleOption
 import com.laul.lauwell.core.ui.components.MetricRow
@@ -176,6 +178,10 @@ fun TrackerListDetail(
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val summaries by viewModel.summaries.collectAsStateWithLifecycle()
     val colors = LauWellTheme.colors
+    val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
+    // The header's "+" uses the metric on screen as context (board H3): "Add to this day" takes the
+    // detail's place, that metric ticked. Another metric picked in the list closes it.
+    var adding by rememberSaveable(metricId) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The list keeps the design's 370 dp, more on a wider screen (40%).
         val listWidth = maxOf(MinListWidth, maxWidth * 0.4f)
@@ -188,7 +194,9 @@ fun TrackerListDetail(
                         drawLine(colors.panelLine, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
                     },
             ) {
-                AppHeader(title = "Tracker", onOpenSettings = onOpenSettings)
+                CompositionLocalProvider(LocalAddRecords provides { adding = true }) {
+                    AppHeader(title = "Tracker", onOpenSettings = onOpenSettings)
+                }
                 TrackerList(
                     groups = groups,
                     view = TrackerView.List,
@@ -198,16 +206,13 @@ fun TrackerListDetail(
                     selected = runCatching { MetricId(metricId) }.getOrNull(),
                 )
             }
-            // A fresh detail per metric: its period, scroll and view model start over. Its "+" swaps
-            // the detail for "Add to this day" (board H3), the metric on screen ticked.
+            // A fresh detail per metric: its period, scroll and view model start over.
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 key(metricId) {
-                    var adding by rememberSaveable { mutableStateOf(false) }
-                    val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
                     if (adding && metric != null) {
                         AddToDayPane(metric, onClose = { adding = false })
                     } else {
-                        MetricDetailScreen(metricId = metricId, onBack = onBack, onAdd = { adding = true })
+                        MetricDetailScreen(metricId = metricId, onBack = onBack)
                     }
                 }
             }
