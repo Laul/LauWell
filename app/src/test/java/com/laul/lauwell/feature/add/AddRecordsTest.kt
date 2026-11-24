@@ -5,8 +5,13 @@ import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
+import com.laul.lauwell.feature.tracker.trackerGroups
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class AddRecordsTest {
 
@@ -54,13 +59,54 @@ class AddRecordsTest {
 
     @Test
     fun `only complete cards are saved, in card order`() {
-        val selected = listOf(Fatigue.id, BloodPressure.id, Mood.id)
+        val (fatigue, bp, mood) = listOf(Fatigue, BloodPressure, Mood).map { Cell(it.id, Day) }
         val values = mapOf(
-            Mood.id to mapOf("value" to 4.0),
-            BloodPressure.id to mapOf("systolic" to 118.0),
-            Fatigue.id to mapOf("value" to 0.0),
+            mood to mapOf("value" to 4.0),
+            bp to mapOf("systolic" to 118.0),
+            fatigue to mapOf("value" to 0.0),
         )
-        assertEquals(listOf(Fatigue, Mood), filled(selected, values).map { it.first })
+        assertEquals(listOf(Fatigue, Mood), filled(listOf(fatigue, bp, mood), values).map { it.metric })
+    }
+
+    @Test
+    fun `the same metric on two days is two cards`() {
+        val today = Cell(Mood.id, Day)
+        val yesterday = Cell(Mood.id, Day.minusDays(1))
+        val values = mapOf(today to mapOf("value" to 4.0), yesterday to mapOf("value" to 2.0))
+        assertEquals(listOf(today, yesterday), filled(listOf(today, yesterday), values).map { it.cell })
+    }
+
+    @Test
+    fun `cards run newest day first, then in registry order`() {
+        val cells = listOf(Cell(Mood.id, Day.minusDays(2)), Cell(Mood.id, Day), Cell(Fatigue.id, Day.minusDays(2)), Cell(Fatigue.id, Day))
+        // Mood comes before Fatigue in the registry (mind metrics, then symptoms).
+        assertEquals(
+            listOf(Cell(Mood.id, Day), Cell(Fatigue.id, Day), Cell(Mood.id, Day.minusDays(2)), Cell(Fatigue.id, Day.minusDays(2))),
+            cardOrder(cells),
+        )
+    }
+
+    @Test
+    fun `an entry on today is taken at Save, on another day at the same time of day`() {
+        val now = ZonedDateTime.of(Day, LocalTime.of(14, 32), ZoneId.of("America/Toronto"))
+        assertEquals(now, entryTime(Day, now))
+        assertEquals(ZonedDateTime.of(Day.minusDays(3), LocalTime.of(14, 32), ZoneId.of("America/Toronto")), entryTime(Day.minusDays(3), now))
+    }
+
+    @Test
+    fun `search keeps the matching rows in their categories`() {
+        val groups = trackerGroups(MetricRegistry.all)
+        assertEquals(groups, filterGroups(groups, " "))
+        val found = filterGroups(groups, "BP")
+        assertEquals(listOf(Category.Vitals), found.map { it.category })
+        assertEquals(listOf(BloodPressure), found.single().metrics)
+        assertEquals(emptyList<Any>(), filterGroups(groups, "zzz"))
+    }
+
+    @Test
+    fun `a card's day chip`() {
+        assertEquals("Today", dayChipLabel(Day, Day))
+        assertEquals("Fri 20", dayChipLabel(LocalDate.of(2026, 11, 20), Day))
     }
 
     @Test
@@ -71,3 +117,5 @@ class AddRecordsTest {
         assertEquals("Save 2 entries", saveLabel(2))
     }
 }
+
+private val Day = LocalDate.of(2026, 11, 23)

@@ -40,6 +40,8 @@ import com.laul.lauwell.core.ui.isWideWindow
 import com.laul.lauwell.core.ui.components.LocalAddRecords
 import com.laul.lauwell.feature.add.AddFrom
 import com.laul.lauwell.feature.add.AddRecordsScreen
+import com.laul.lauwell.feature.add.AddRecordsWideScreen
+import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.feature.care.CareScreen
 import com.laul.lauwell.feature.onboarding.HealthConnectGrantScreen
 import com.laul.lauwell.feature.onboarding.OnboardingViewModel
@@ -54,7 +56,8 @@ import com.laul.lauwell.feature.tracker.TrackerScreen
  * Root navigation: the four tabs, each a nested graph, plus Settings and Add records. The one place that knows
  * every screen. The tabs sit in the [BottomNavBar], or in the [NavRail] on a wide window
  * ([isWideWindow]: the Fold open, or a phone on its side); there, Today shows its dashboard, Tracker its
- * week board, a metric opens beside the Tracker list, and the other screens keep their phone layout, centred at [PhoneContentMaxWidth], until they have a wide one.
+ * week board, a metric opens beside the Tracker list, Add records is the week table beside the rail, and the other screens keep their phone layout,
+ * centred at [PhoneContentMaxWidth], until they have a wide one.
  *
  * Screens handle no window insets themselves: this host pads for the status bar and, at the sides,
  * for a navigation bar or camera cutout there; the bottom bar or the rail (or the host, without them)
@@ -67,6 +70,10 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
         backStackEntry?.destination?.hierarchy?.any { it.route == tab.graphRoute } == true
     }
     val showBar = selectedTab != null
+    // Add records keeps the rail on a wide window (board O), with the tab it was opened from selected.
+    val addFromTab = backStackEntry?.takeIf { it.destination.route == Routes.ADD_RECORDS }
+        ?.arguments?.getString(Routes.ADD_FROM_ARG)
+        ?.let { key -> TopLevelTab.entries.firstOrNull { it.route == key } }
 
     // Once after sign-in (design: sign-in → Health Connect grant → Today), until answered.
     val onboardingViewModel = appViewModel { OnboardingViewModel(onboarding) }
@@ -75,19 +82,21 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
         if (promptSeen == false) navController.navigate(Routes.HEALTH_CONNECT) { launchSingleTop = true }
     }
 
-    val onSelect: (TopLevelTab) -> Unit = { navController.selectTab(it) }
+    // A screen with something to lose (Add records with a value entered) asks before a tab switch.
+    val leaveGuard = remember { LeaveGuard() }
+    val onSelect: (TopLevelTab) -> Unit = { tab -> leaveGuard.leave { navController.selectTab(tab) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = isWideWindow(maxWidth)
-        val rail = showBar && wide
+        val rail = (showBar || addFromTab != null) && wide
         val bottomBar = showBar && !wide
         // One tree for both layouts, so the NavHost (and each screen's state) stays put when the window
         // changes width: folding or unfolding only adds or removes the rail and the bottom bar.
         // The "+" in the shown tab's header opens Add records with that tab's categories first.
         val addRecords: (() -> Unit)? = remember(selectedTab) { selectedTab?.let { tab -> { navController.navigate(Routes.addRecords(tab.route)) } } }
-        CompositionLocalProvider(LocalWideWindow provides wide, LocalAddRecords provides addRecords) {
+        CompositionLocalProvider(LocalWideWindow provides wide, LocalAddRecords provides addRecords, LocalLeaveGuard provides leaveGuard) {
             Row(Modifier.fillMaxSize()) {
-                if (rail) NavRail(selected = selectedTab, onSelect = onSelect)
+                if (rail) NavRail(selected = selectedTab ?: addFromTab, onSelect = onSelect)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(
                         modifier = Modifier
@@ -141,6 +150,7 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                             onSelectMetric = { entry.savedStateHandle[ShownMetricKey] = it.value },
                                             onBack = navController::popBackStack,
                                             onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                            onAddRecords = { navController.navigate(Routes.addRecords(TopLevelTab.Tracker.route, it)) },
                                         )
                                     } else {
                                         PhoneWidth { key(shown) { MetricDetailScreen(metricId = shown, onBack = navController::popBackStack) } }
@@ -167,13 +177,18 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                             }
                             composable(
                                 Routes.ADD_RECORDS,
-                                arguments = listOf(navArgument(Routes.ADD_FROM_ARG) { type = NavType.StringType; defaultValue = AddFrom.Today.key }),
+                                arguments = listOf(
+                                    navArgument(Routes.ADD_FROM_ARG) { type = NavType.StringType; defaultValue = AddFrom.Today.key },
+                                    navArgument(Routes.ADD_METRIC_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+                                ),
                             ) { entry ->
-                                PhoneWidth {
-                                    AddRecordsScreen(
-                                        from = AddFrom.fromKey(entry.arguments?.getString(Routes.ADD_FROM_ARG)),
-                                        onClose = navController::popBackStack,
-                                    )
+                                val from = AddFrom.fromKey(entry.arguments?.getString(Routes.ADD_FROM_ARG))
+                                if (LocalWideWindow.current) {
+                                    // The open Fold: the week table beside the rail (board N, O).
+                                    val metric = entry.arguments?.getString(Routes.ADD_METRIC_ARG)?.let { runCatching { MetricId(it) }.getOrNull() }
+                                    AddRecordsWideScreen(from = from, metric = metric, onClose = navController::popBackStack)
+                                } else {
+                                    PhoneWidth { AddRecordsScreen(from = from, onClose = navController::popBackStack) }
                                 }
                             }
                             composable(Routes.HEALTH_CONNECT) {

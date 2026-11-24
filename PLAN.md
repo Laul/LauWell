@@ -55,6 +55,7 @@ commit `b4ea515`.)
 - **What the phone keeps:** every entry and every thing (all history); sensor readings for the last month, older ones fetched from Postgres. → [Notion](https://app.notion.com/p/4129d84e94a181f08b25efac39633aa2)
 - **Sync:** our own, not PowerSync: an outbox on the phone sent by WorkManager to the cloud function; changes come down by a Postgres change number; latest edit wins. → [Notion](https://app.notion.com/p/4149d84e94a181188d46f16b0ca8918a)
 - **Add records:** the generic "+" opens a full screen of metrics grouped by category (multi-select), then one entry screen with a card per metric, timed at Save (no time field); a bottom sheet stays only for already-known metrics (quick-log chips, a metric's detail). → [Notion](https://app.notion.com/p/41a9d84e94a1818c8e1fc330ce35a437)
+- **Add records on the open Fold:** one screen that keeps the nav rail, from every entry point: search and a week table (7 days ending today, tap an empty cell to record that metric on that day) on the left, the Tracker day pane and the entry cards on the right; the Tracker week view switches in place from charts to add mode. Supersedes the H1 split pane and the H3 day pane. → [Notion](https://app.notion.com/p/4229d84e94a181b69218f9bacf70723c)
 - **Symptom ratings 0–10:** every symptom-type rating (fatigue, pain…) runs 0–10, 0 = no symptom, so "absent" is never confused with "not logged"; mood keeps its 1–5 faces. → [Notion](https://app.notion.com/p/41d9d84e94a181e08876f8867aeb722c)
 
 ## Milestones — archive (frozen 2026-10-23, tracked in Notion)

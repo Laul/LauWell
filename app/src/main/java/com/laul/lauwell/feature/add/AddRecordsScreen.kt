@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +65,9 @@ import com.laul.lauwell.core.ui.components.SelectChip
 import com.laul.lauwell.core.ui.components.categoryIcon
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.Clock
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Add records (design board K), opened by the "+" in a tab's header, outside the tabs: pick one or
@@ -121,17 +125,20 @@ private fun PickStep(viewModel: AddRecordsViewModel, onClose: () -> Unit) {
     val loggable by viewModel.loggable.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val expanded by viewModel.expanded.collectAsStateWithLifecycle()
-    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val cells by viewModel.cells.collectAsStateWithLifecycle()
+    // The picker ticks today's cells (cells on other days come from the open Fold's week table).
+    val today = viewModel.today()
+    val selected = cells.filter { it.day == today }.map { it.metric }
     val spacing = LauWellTheme.spacing
 
     ScreenWithBottomButton(
         title = "Add records",
         leading = { IconAction(R.drawable.ic_close, "Close", onClose) },
         button = {
-            if (selected.isEmpty()) {
+            if (cells.isEmpty()) {
                 FilledButton("Select one or more metrics", onClick = {}, enabled = false)
             } else {
-                FilledButton("${logLabel(selected.size)}  →", onClick = viewModel::startEntry)
+                FilledButton("${logLabel(cells.size)}  →", onClick = viewModel::startEntry)
             }
         },
     ) {
@@ -168,28 +175,29 @@ private fun PickStep(viewModel: AddRecordsViewModel, onClose: () -> Unit) {
 /** Step 2: one card per selected metric, then "Save N entries" (the cards with a value). */
 @Composable
 private fun EnterStep(viewModel: AddRecordsViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
-    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val cells by viewModel.cells.collectAsStateWithLifecycle()
     val values by viewModel.values.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
-    val count = filled(selected, values).size
+    val count = filled(cells, values).size
 
     ScreenWithBottomButton(
-        title = logLabel(selected.size),
+        title = logLabel(cells.size),
         leading = { IconAction(R.drawable.ic_arrow_back, "Back", onBack) },
         button = { SaveButton(count, viewModel, onSaved, onError = { error = it }) },
     ) {
         error?.let { BasicText(it, style = LauWellTheme.typography.caption.copy(color = LauWellTheme.colors.ink2)) }
-        EntryCards(selected, values, viewModel)
+        EntryCards(cells, values, viewModel)
     }
 }
 
-/** One card per selected metric, in the order they were picked. */
+/** One card per cell, in the order given; a card on another day than today shows its day and time. */
 @Composable
-internal fun EntryCards(selected: List<MetricId>, values: Map<MetricId, Map<String, Double>>, viewModel: AddRecordsViewModel) {
+internal fun EntryCards(cells: List<Cell>, values: Map<Cell, Map<String, Double>>, viewModel: AddRecordsViewModel, alwaysShowDay: Boolean = false) {
+    val today = viewModel.today()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        selected.forEach { id ->
-            val metric = MetricRegistry[id] ?: return@forEach
-            EntryCard(metric, values[id].orEmpty(), viewModel)
+        cells.forEach { cell ->
+            val metric = MetricRegistry[cell.metric] ?: return@forEach
+            key(cell) { EntryCard(cell, metric, values[cell].orEmpty(), viewModel, today, showDay = alwaysShowDay || cell.day != today) }
         }
     }
 }
@@ -210,19 +218,23 @@ internal fun SaveButton(count: Int, viewModel: AddRecordsViewModel, onSaved: () 
     )
 }
 
-/** One metric's card: category line with ×, its name, its inputs from the form engine. */
+/**
+ * One card: category line ([showDay]: with its day chip) and ×, the metric's name, the time (a card
+ * on another day than today), its inputs from the form engine.
+ */
 @Composable
-internal fun EntryCard(metric: MetricDefinition, values: Map<String, Double>, viewModel: AddRecordsViewModel) {
+internal fun EntryCard(cell: Cell, metric: MetricDefinition, values: Map<String, Double>, viewModel: AddRecordsViewModel, today: LocalDate, showDay: Boolean) {
     val colors = LauWellTheme.colors
     val previous by remember(metric.id) { viewModel.previous(metric) }.collectAsStateWithLifecycle(null)
     Panel(contentPadding = PaddingValues(LauWellTheme.spacing.panel)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
             CategoryLine(metric.category, metric.category.label, Modifier.weight(1f))
+            if (showDay) DayChip(dayChipLabel(cell.day, today))
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(LauWellTheme.shapes.control)
-                    .clickable(role = Role.Button, onClickLabel = "Remove ${metric.label}") { viewModel.drop(metric.id) },
+                    .clickable(role = Role.Button, onClickLabel = "Remove ${metric.label}") { viewModel.drop(cell) },
                 contentAlignment = Alignment.Center,
             ) {
                 LauWellIcon(R.drawable.ic_close, contentDescription = "Remove ${metric.label}", tint = colors.ink2, size = 20.dp)
@@ -233,9 +245,48 @@ internal fun EntryCard(metric: MetricDefinition, values: Map<String, Double>, vi
             style = LauWellTheme.typography.item.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.ink),
             modifier = Modifier.padding(bottom = LauWellTheme.spacing.sm),
         )
-        EntryFields(metric, values, onValuesChange = { viewModel.setValues(metric.id, it) }, previous = previous)
+        if (cell.day != today) TimePlaceholder()
+        EntryFields(metric, values, onValuesChange = { viewModel.setValues(cell, it) }, previous = previous)
     }
 }
+
+/** The card's day ("Today", "Fri 20"), as a small outlined chip. */
+@Composable
+private fun DayChip(text: String) {
+    val colors = LauWellTheme.colors
+    val shape = LauWellTheme.shapes.field
+    BasicText(
+        text,
+        style = LauWellTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold, color = colors.ink),
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .border(LauWellTheme.strokes.hairline, colors.lineSoft, shape)
+            .padding(horizontal = LauWellTheme.spacing.xs, vertical = 3.dp),
+    )
+}
+
+/**
+ * Stand-in for the time picker of a card on a past day, whose design is still to do (Notion: *Design:
+ * time picker on an Add records card for a past day*): says which time the entry gets meanwhile.
+ */
+@Composable
+private fun TimePlaceholder() {
+    val colors = LauWellTheme.colors
+    Row(
+        modifier = Modifier.padding(bottom = LauWellTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LauWellIcon(R.drawable.ic_schedule, contentDescription = null, tint = colors.ink2, size = 17.dp)
+        BasicText("Same time of day as Save · time picker to come", style = LauWellTheme.typography.caption.copy(color = colors.ink2))
+    }
+}
+
+/** A card's day chip (board N): "Today", else "Fri 20". */
+internal fun dayChipLabel(day: LocalDate, today: LocalDate): String = if (day == today) "Today" else day.format(ChipDay)
+
+private val ChipDay = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
 
 /** A full screen outside the tabs: header (a leading action and the title), scrolling content, a bottom bar with one button. */
 @Composable
@@ -276,7 +327,7 @@ internal fun ScreenWithBottomButton(
 
 /** "Search a metric, e.g. “BP”": a 48dp field, ink outline while typing, × to clear. */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, onChange: (String) -> Unit) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     val shape = LauWellTheme.shapes.field

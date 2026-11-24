@@ -54,7 +54,8 @@ import com.laul.lauwell.core.ui.components.PanelDivider
 import com.laul.lauwell.core.ui.components.ToolbarButton
 import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.theme.LauWellTheme
-import com.laul.lauwell.feature.add.AddToDayPane
+import com.laul.lauwell.feature.add.AddFrom
+import com.laul.lauwell.feature.add.AddRecordsViewModel
 import java.time.Clock
 
 /**
@@ -71,17 +72,29 @@ fun TrackerScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) 
     val view by viewModel.view.collectAsStateWithLifecycle()
     val summaries by viewModel.summaries.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.sync() }
+    // Add mode on the week board (Fold open, board O): kept here so it is still on after folding and unfolding.
+    var adding by rememberSaveable { mutableStateOf(false) }
 
     if (LocalWideWindow.current) {
-        // The Fold open: the week board (design v03 18b), read only while it shows.
+        // The Fold open: the week board (design v03 18b), read only while it shows. Its header's "+"
+        // switches it in place to add mode, on the selected day.
         val board by viewModel.board.collectAsStateWithLifecycle()
-        WeekBoardScreen(
-            groups = groups,
-            board = board,
-            onMoveWeek = viewModel::moveWeek,
-            onOpenMetric = onOpenMetric,
-            onOpenSettings = onOpenSettings,
-        )
+        val add = if (adding) {
+            appViewModel(key = "tracker-add") { AddRecordsViewModel(toggleRepository, recordRepository, Clock.systemDefaultZone(), AddFrom.Tracker) }
+        } else {
+            null
+        }
+        CompositionLocalProvider(LocalAddRecords provides { adding = true }) {
+            WeekBoardScreen(
+                groups = groups,
+                board = board,
+                onMoveWeek = viewModel::moveWeek,
+                onOpenMetric = onOpenMetric,
+                onOpenSettings = onOpenSettings,
+                add = add,
+                onCloseAdd = { adding = false },
+            )
+        }
         return
     }
     TrackerContent(
@@ -163,7 +176,8 @@ private fun TrackerList(
  * A metric open on a wide window (the Fold open; design v03 16b, without "Compare with"): the
  * Tracker list on the left, the open metric shaded, and its detail on the right. Tapping another
  * metric swaps the detail in place ([onSelectMetric]); Back ([onBack]) leaves for where the detail was
- * opened from (the week board, or Today). "Compare with" is its own task (Notion).
+ * opened from (the week board, or Today). The header's "+" opens Add records with the metric on
+ * screen added on today ([onAddRecords], board O). "Compare with" is its own task (Notion).
  */
 @Composable
 fun TrackerListDetail(
@@ -171,6 +185,7 @@ fun TrackerListDetail(
     onSelectMetric: (MetricId) -> Unit,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onAddRecords: (MetricId?) -> Unit,
 ) {
     val viewModel = appViewModel {
         TrackerViewModel(toggleRepository, displayPreferences, dailySummaries, healthSync, dayHistory, Clock.systemDefaultZone())
@@ -178,10 +193,7 @@ fun TrackerListDetail(
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val summaries by viewModel.summaries.collectAsStateWithLifecycle()
     val colors = LauWellTheme.colors
-    val metric = runCatching { MetricId(metricId) }.getOrNull()?.let { MetricRegistry[it] }
-    // The header's "+" uses the metric on screen as context (board H3): "Add to this day" takes the
-    // detail's place, that metric ticked. Another metric picked in the list closes it.
-    var adding by rememberSaveable(metricId) { mutableStateOf(false) }
+    val shown = runCatching { MetricId(metricId) }.getOrNull()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The list keeps the design's 370 dp, more on a wider screen (40%).
         val listWidth = maxOf(MinListWidth, maxWidth * 0.4f)
@@ -194,7 +206,7 @@ fun TrackerListDetail(
                         drawLine(colors.panelLine, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
                     },
             ) {
-                CompositionLocalProvider(LocalAddRecords provides { adding = true }) {
+                CompositionLocalProvider(LocalAddRecords provides { onAddRecords(shown) }) {
                     AppHeader(title = "Tracker", onOpenSettings = onOpenSettings)
                 }
                 TrackerList(
@@ -203,18 +215,12 @@ fun TrackerListDetail(
                     onOpenMetric = onSelectMetric,
                     summaryOf = { summaries[it.id] ?: MetricSummary.empty(it) },
                     modifier = Modifier.weight(1f),
-                    selected = runCatching { MetricId(metricId) }.getOrNull(),
+                    selected = shown,
                 )
             }
             // A fresh detail per metric: its period, scroll and view model start over.
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                key(metricId) {
-                    if (adding && metric != null) {
-                        AddToDayPane(metric, onClose = { adding = false })
-                    } else {
-                        MetricDetailScreen(metricId = metricId, onBack = onBack)
-                    }
-                }
+                key(metricId) { MetricDetailScreen(metricId = metricId, onBack = onBack) }
             }
         }
     }

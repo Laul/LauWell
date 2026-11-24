@@ -1,5 +1,6 @@
 package com.laul.lauwell.feature.tracker
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -27,17 +29,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.MetricDefinition
 import com.laul.lauwell.core.catalog.MetricId
@@ -52,6 +61,8 @@ import com.laul.lauwell.core.ui.components.MiniChartDays
 import com.laul.lauwell.core.ui.components.Panel
 import com.laul.lauwell.core.ui.components.PanelDivider
 import com.laul.lauwell.core.ui.theme.LauWellTheme
+import com.laul.lauwell.feature.add.AddRecordsBoard
+import com.laul.lauwell.feature.add.AddRecordsViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -61,7 +72,11 @@ import java.util.Locale
  * every metric on one shared 7-day axis, and the day pane on the right with everything logged on the
  * selected day. Tapping a metric (its name on the board, or its row in the day pane) opens its detail.
  * The header keeps Tracker's title, search and gear; the week and its arrows take the toolbar row.
- * Medications and "Log for this day" join the day pane with their features.
+ * Medications join the day pane with their feature.
+ *
+ * With [add] set, the same screen is in add mode (Add records on the open Fold, board N): the charts
+ * become dots and "+" cells, and the cards take the right side; the week and the selected day stay.
+ * [onCloseAdd] leaves add mode (×, or once saved).
  */
 @Composable
 internal fun WeekBoardScreen(
@@ -70,10 +85,16 @@ internal fun WeekBoardScreen(
     onMoveWeek: (Int) -> Unit,
     onOpenMetric: (MetricId) -> Unit,
     onOpenSettings: () -> Unit,
+    add: AddRecordsViewModel? = null,
+    onCloseAdd: () -> Unit = {},
 ) {
     val spacing = LauWellTheme.spacing
     // The selected day, as an index in the week (the last = the week's end); today at first.
     var selected by rememberSaveable { mutableIntStateOf(MiniChartDays - 1) }
+    if (add != null) {
+        AddRecordsBoard(groups, board, selected, onSelect = { selected = it }, onMoveWeek, add, onClose = onCloseAdd)
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         AppHeader(title = "Tracker", onOpenSettings = onOpenSettings) {
             Spacer(Modifier.weight(1f))
@@ -81,12 +102,12 @@ internal fun WeekBoardScreen(
         }
         if (groups == null || board == null) return@Column
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // The day pane takes a third of the width, at least the design's 290 dp (the Fold opens wider than its 884 dp).
-            val paneWidth = maxOf(MinDayPaneWidth, maxWidth / 3)
+            // Same split as add mode, so "+" changes the content, not the columns.
+            val boardColumn = boardWidth(maxWidth)
             Row(Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(boardColumn)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .padding(start = spacing.lg, end = spacing.lg, bottom = spacing.lg),
@@ -98,13 +119,16 @@ internal fun WeekBoardScreen(
                         style = LauWellTheme.typography.caption.copy(color = LauWellTheme.colors.ink2),
                     )
                 }
-                DayPane(
-                    metrics = groups.flatMap { it.metrics },
-                    board = board,
-                    selected = selected,
-                    onOpenMetric = onOpenMetric,
-                    modifier = Modifier.width(paneWidth).fillMaxHeight(),
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .dayPaneBackground()
+                        .verticalScroll(rememberScrollState())
+                        .padding(DayPanePadding),
+                ) {
+                    DaySummary(groups.flatMap { it.metrics }, board, selected, onOpenMetric = onOpenMetric)
+                }
             }
         }
     }
@@ -112,7 +136,7 @@ internal fun WeekBoardScreen(
 
 /** "‹ 10 – 16 Oct ›": the week shown; the forward arrow is off on the current week. */
 @Composable
-private fun WeekSwitcher(board: WeekBoard, onMoveWeek: (Int) -> Unit) {
+internal fun WeekSwitcher(board: WeekBoard, onMoveWeek: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconAction(R.drawable.ic_chevron_left, "Previous week", onClick = { onMoveWeek(-1) })
         BasicText(
@@ -125,19 +149,33 @@ private fun WeekSwitcher(board: WeekBoard, onMoveWeek: (Int) -> Unit) {
 }
 
 /**
+ * Add mode's cells on the board (board N): whether a metric is added on a day, and what a tap on a
+ * cell you can log (empty, or added) does.
+ */
+internal class BoardCells(
+    val isAdded: (MetricId, LocalDate) -> Boolean,
+    val onToggle: (MetricDefinition, LocalDate) -> Unit,
+)
+
+/**
  * The board: a "Metric" column, then one column per day, as wide as the room allows. The selected
- * day's column is shaded behind every row; tapping a day header or a lane selects that day.
+ * day's column is shaded behind every row; tapping a day header or a lane selects that day. Each
+ * lane is the metric's 7-day chart, or with [cells] (add mode) one cell per day: a dot when
+ * recorded, a "+" to add it, a dashed ring once added. Metric names open the detail only with
+ * [onOpenMetric].
  */
 @Composable
-private fun Board(
+internal fun Board(
     groups: List<TrackerGroup>,
     board: WeekBoard,
     selected: Int,
     onSelect: (Int) -> Unit,
-    onOpenMetric: (MetricId) -> Unit,
+    onOpenMetric: ((MetricId) -> Unit)?,
+    cells: BoardCells? = null,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
+    val dates = weekDates(board.end)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val column = (maxWidth - MetricColumnWidth) / MiniChartDays
         Column(
@@ -165,7 +203,7 @@ private fun Board(
                     style = type.label.copy(color = colors.ink),
                     modifier = Modifier.width(MetricColumnWidth),
                 )
-                weekDates(board.end).forEachIndexed { index, date ->
+                dates.forEachIndexed { index, date ->
                     DayHeader(date, index == selected, Modifier.width(column).clickable(role = Role.Tab) { onSelect(index) })
                 }
             }
@@ -182,9 +220,12 @@ private fun Board(
                         maxLines = 1,
                         modifier = Modifier.semantics { heading() },
                     )
+                    // Add mode: how many cells of this category are added this week.
+                    val added = cells?.let { c -> group.metrics.sumOf { metric -> dates.count { c.isAdded(metric.id, it) } } } ?: 0
+                    if (added > 0) CountBadge(added, colors.forCategory(group.category).fg)
                 }
                 group.metrics.forEach { metric ->
-                    BoardRow(metric, board.rows[metric.id], column, onSelect, onOpenMetric)
+                    BoardRow(metric, board.rows[metric.id], dates, column, onSelect, onOpenMetric, cells)
                 }
             }
         }
@@ -196,20 +237,36 @@ private fun DayHeader(date: LocalDate, selected: Boolean, modifier: Modifier) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     val color = if (selected) colors.ink else colors.ink2
+    val weight = if (selected) FontWeight.Bold else null
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        BasicText(text = date.format(DayLetter).take(1), style = type.label.copy(color = color))
-        BasicText(text = date.dayOfMonth.toString(), style = type.caption.copy(color = color, fontFamily = type.metric.fontFamily))
+        BasicText(text = date.format(DayLetter).take(1), style = type.label.copy(color = color, fontWeight = weight))
+        BasicText(text = date.dayOfMonth.toString(), style = type.caption.copy(color = color, fontFamily = type.metric.fontFamily, fontWeight = weight))
     }
 }
 
-/** One metric: icon, name and latest value (tap: its detail), then its week drawn across the day columns. */
+/** A small count in the category colour, after a category's name ("2" cells added). */
+@Composable
+private fun CountBadge(count: Int, color: Color) {
+    BasicText(
+        count.toString(),
+        style = LauWellTheme.typography.metricSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LauWellTheme.colors.bg),
+        modifier = Modifier
+            .clip(LauWellTheme.shapes.field)
+            .background(color)
+            .padding(horizontal = LauWellTheme.spacing.xs, vertical = 1.dp),
+    )
+}
+
+/** One metric: icon, name and latest value (tap: its detail), then its week across the day columns: its chart, or add mode's [cells]. */
 @Composable
 private fun BoardRow(
     metric: MetricDefinition,
     row: WeekRow?,
+    dates: List<LocalDate>,
     column: Dp,
     onSelect: (Int) -> Unit,
-    onOpenMetric: (MetricId) -> Unit,
+    onOpenMetric: ((MetricId) -> Unit)?,
+    cells: BoardCells?,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
@@ -226,7 +283,7 @@ private fun BoardRow(
             modifier = Modifier
                 .width(MetricColumnWidth)
                 .fillMaxHeight()
-                .clickable(role = Role.Button) { onOpenMetric(metric.id) },
+                .then(if (onOpenMetric != null) Modifier.clickable(role = Role.Button) { onOpenMetric(metric.id) } else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -245,6 +302,22 @@ private fun BoardRow(
                 )
             }
         }
+        if (cells != null) {
+            val today = LocalDate.now()
+            dates.forEachIndexed { index, date ->
+                BoardCell(
+                    metric = metric,
+                    date = date,
+                    recorded = row?.days?.getOrNull(index) != null,
+                    added = cells.isAdded(metric.id, date),
+                    isToday = date == today,
+                    onSelect = { onSelect(index) },
+                    onToggle = { cells.onToggle(metric, date) },
+                    modifier = Modifier.width(column).fillMaxHeight(),
+                )
+            }
+            return@Row
+        }
         Box(
             Modifier
                 .width(column * MiniChartDays)
@@ -258,27 +331,93 @@ private fun BoardRow(
     }
 }
 
-/** The selected day: when it was, its date, and every metric's value that day (tap: its detail). */
+/**
+ * One day of a metric in add mode (board N): a dot when recorded (today's in the category colour,
+ * the others in its stroke), a dashed ring with "+" once added, a small "+" when it can be added
+ * (logged by hand, nothing recorded), else nothing. A tap selects the day; on a cell you can log it
+ * also adds or removes it ([onToggle]).
+ */
 @Composable
-private fun DayPane(
+private fun BoardCell(
+    metric: MetricDefinition,
+    date: LocalDate,
+    recorded: Boolean,
+    added: Boolean,
+    isToday: Boolean,
+    onSelect: () -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LauWellTheme.colors
+    val color = colors.forCategory(metric.category)
+    val canToggle = metric.canLog && !recorded
+    val day = date.format(CellDay)
+    val description = when {
+        recorded -> "${metric.label}, recorded on $day"
+        added -> "${metric.label} on $day, added"
+        canToggle -> "Add ${metric.label} on $day"
+        else -> "${metric.label}, not logged on $day"
+    }
+    Box(
+        modifier = modifier
+            .clickable(role = Role.Button, onClickLabel = if (canToggle) (if (added) "Remove" else "Add") else "Show this day") {
+                if (canToggle) onToggle()
+                onSelect()
+            }
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            recorded -> CategoryDot(if (isToday) color.fg else color.stroke)
+            added -> {
+                Canvas(Modifier.size(AddedRing)) {
+                    val stroke = 1.5.dp.toPx()
+                    val radius = (size.minDimension - stroke) / 2
+                    drawCircle(color.tint, radius)
+                    drawCircle(
+                        color = color.fg,
+                        radius = radius,
+                        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx()))),
+                    )
+                }
+                LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = color.fg, size = 16.dp)
+            }
+            canToggle -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = colors.ink2, size = 14.dp)
+        }
+    }
+}
+
+/** The day pane's surface: the surface colour, a hairline on its left edge. */
+@Composable
+internal fun Modifier.dayPaneBackground(): Modifier {
+    val colors = LauWellTheme.colors
+    return background(colors.surface).drawBehind { drawLine(colors.panelLine, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+}
+
+/** The day pane's padding, around its content. */
+internal val DayPanePadding = 18.dp
+
+/**
+ * The Tracker's day pane (design v03 18b), for the selected day of [board]: when it was ("TODAY",
+ * "2 DAYS AGO"), its date, then a panel of [metrics] with that day's value. With [recordedOnly]
+ * (add mode, board N) the panel keeps the recorded ones and a line counts the rest; otherwise
+ * every metric shows, "Not logged" without a value. A row opens the detail with [onOpenMetric].
+ */
+@Composable
+internal fun DaySummary(
     metrics: List<MetricDefinition>,
     board: WeekBoard,
     selected: Int,
-    onOpenMetric: (MetricId) -> Unit,
-    modifier: Modifier = Modifier,
+    onOpenMetric: ((MetricId) -> Unit)? = null,
+    recordedOnly: Boolean = false,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     val spacing = LauWellTheme.spacing
     val date = weekDates(board.end)[selected]
-    Column(
-        modifier = modifier
-            .background(colors.surface)
-            .drawBehind { drawLine(colors.panelLine, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(spacing.md),
-    ) {
+    val values = metrics.map { metric -> metric to board.rows[metric.id]?.days?.getOrNull(selected) }
+    val shown = if (recordedOnly) values.filter { it.second != null } else values
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             BasicText(
                 text = ago(date, LocalDate.now()).uppercase(),
@@ -290,33 +429,43 @@ private fun DayPane(
                 modifier = Modifier.semantics { heading() },
             )
         }
-        Panel(contentPadding = PaddingValues(horizontal = spacing.sm)) {
-            metrics.forEachIndexed { index, metric ->
-                if (index > 0) PanelDivider()
-                val value = board.rows[metric.id]?.days?.getOrNull(selected)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 42.dp)
-                        .clickable(role = Role.Button) { onOpenMetric(metric.id) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LauWellIcon(metric.icon, contentDescription = null, tint = colors.forCategory(metric.category).fg, size = 17.dp)
-                    BasicText(
-                        text = metric.label,
-                        style = type.control.copy(color = colors.ink),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    BasicText(
-                        text = value ?: "Not logged",
-                        style = if (value != null) type.metricSmall.copy(color = colors.ink) else type.caption.copy(color = colors.ink2),
-                        maxLines = 1,
-                    )
+        if (shown.isNotEmpty()) {
+            Panel(contentPadding = PaddingValues(horizontal = spacing.sm)) {
+                shown.forEachIndexed { index, (metric, value) ->
+                    if (index > 0) PanelDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp)
+                            .then(if (onOpenMetric != null) Modifier.clickable(role = Role.Button) { onOpenMetric(metric.id) } else Modifier),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        LauWellIcon(metric.icon, contentDescription = null, tint = colors.forCategory(metric.category).fg, size = 17.dp)
+                        BasicText(
+                            text = metric.label,
+                            style = type.control.copy(color = colors.ink),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        BasicText(
+                            text = value ?: "Not logged",
+                            style = if (value != null) type.metricSmall.copy(color = colors.ink) else type.caption.copy(color = colors.ink2),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
+        }
+        if (recordedOnly) {
+            val missing = values.size - shown.size
+            val text = when {
+                shown.isEmpty() -> "Nothing logged on this day · tap + in the table"
+                missing > 0 -> "$missing more not logged · tap + in the table"
+                else -> null
+            }
+            text?.let { BasicText(it, style = type.caption.copy(color = colors.ink2)) }
         }
     }
 }
@@ -332,8 +481,16 @@ internal fun weekLabel(end: LocalDate): String {
 }
 
 private val MetricColumnWidth = 152.dp
-private val MinDayPaneWidth = 290.dp
+private val AddedRing = 26.dp
+/**
+ * The board's column on a window [width] wide, in both modes (charts, add mode): the design's 404 dp
+ * (board N), half the width on a wider screen. The day pane, and add mode's cards, take the rest.
+ */
+internal fun boardWidth(width: Dp): Dp = maxOf(BoardWidth, width / 2)
+
+private val BoardWidth = 404.dp
 // English names: the screens around them are English (as in DayList).
 private val DayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val DayTitle = DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ENGLISH)
 private val DayLetter = DateTimeFormatter.ofPattern("EEEEE", Locale.ENGLISH)
+private val CellDay = DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ENGLISH)

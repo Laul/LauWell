@@ -22,20 +22,25 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.time.Clock
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
- * Add records, both steps (design board K): picking metrics, then one card per metric. One ViewModel
- * for the route, so the selection and what was entered survive Back from the cards, folding and
- * unfolding, and (later) the Fold's split pane showing both steps at once.
+ * One card of Add records: a metric on a day. On the phone every card is on today; on the open Fold
+ * a card is a cell of the week table (board N), so any day of the week.
+ */
+data class Cell(val metric: MetricId, val day: LocalDate)
+
+/**
+ * Add records (design board K on the phone, board N on the open Fold): the cells added, then one
+ * card per cell. One ViewModel for the route, shared by both layouts, so what was added and entered
+ * survives Back from the cards, folding and unfolding.
  */
 class AddRecordsViewModel(
     toggleRepository: ToggleRepository,
     private val records: RecordRepository,
     private val clock: Clock,
     from: AddFrom,
-    /** Metrics ticked from the start: the one on screen, for the Fold's day pane (board H3). */
-    private val preselected: List<MetricId> = emptyList(),
 ) : ViewModel() {
 
     enum class Step { Pick, Enter }
@@ -54,26 +59,45 @@ class AddRecordsViewModel(
     private val _expanded = MutableStateFlow(from.open)
     val expanded: StateFlow<Set<Category>> = _expanded.asStateFlow()
 
-    /** The chosen metrics, in the order they were picked: the cards' order. */
-    private val _selected = MutableStateFlow(preselected)
-    val selected: StateFlow<List<MetricId>> = _selected.asStateFlow()
+    /** The added cells, in the order they were added: the phone's card order. */
+    private val _cells = MutableStateFlow<List<Cell>>(emptyList())
+    val cells: StateFlow<List<Cell>> = _cells.asStateFlow()
 
-    /** Each card's values, by `Quantity.key`; a metric is absent until something is entered. */
-    private val _values = MutableStateFlow<Map<MetricId, Map<String, Double>>>(emptyMap())
-    val values: StateFlow<Map<MetricId, Map<String, Double>>> = _values.asStateFlow()
+    /** Each card's values, by `Quantity.key`; a cell is absent until something is entered. */
+    private val _values = MutableStateFlow<Map<Cell, Map<String, Double>>>(emptyMap())
+    val values: StateFlow<Map<Cell, Map<String, Double>>> = _values.asStateFlow()
+
+    /** Whether [preselect] already ran: the detail's metric is added once, not again after it was removed. */
+    private var preselected = false
+
+    fun today(): LocalDate = LocalDate.now(clock)
 
     fun setQuery(query: String) = _query.update { query }
 
     fun toggleExpanded(category: Category) = _expanded.update { if (category in it) it - category else it + category }
 
-    /** Picks or unpicks [id]; unpicking drops what its card held. */
-    fun toggleSelected(id: MetricId) {
-        if (id in _selected.value) drop(id) else _selected.update { it + id }
+    /** The phone picker: picks or unpicks [id] on today. */
+    fun toggleSelected(id: MetricId) = toggle(Cell(id, today()))
+
+    /** Adds [cell], or removes it with what its card held. */
+    fun toggle(cell: Cell) {
+        if (cell in _cells.value) drop(cell) else _cells.update { it + cell }
+    }
+
+    /**
+     * Opened from a metric's detail (Fold open, board O): that metric is added on today, unless it
+     * can't be logged by hand or is [recordedToday]. Once per screen.
+     */
+    fun preselect(id: MetricId, recordedToday: Boolean) {
+        if (preselected) return
+        preselected = true
+        val metric = MetricRegistry[id] ?: return
+        if (metric.canLog && !recordedToday && _cells.value.isEmpty()) _cells.value = listOf(Cell(id, today()))
     }
 
     /** "Log N metrics": on to the cards. */
     fun startEntry() {
-        if (_selected.value.isNotEmpty()) _step.value = Step.Enter
+        if (_cells.value.isNotEmpty()) _step.value = Step.Enter
     }
 
     /** Back from the cards, keeping the selection; [discard] also clears what was entered. */
@@ -82,46 +106,68 @@ class AddRecordsViewModel(
         _step.value = Step.Pick
     }
 
-    fun setValues(id: MetricId, values: Map<String, Double>) =
-        _values.update { if (values.isEmpty()) it - id else it + (id to values) }
+    fun setValues(cell: Cell, values: Map<String, Double>) =
+        _values.update { if (values.isEmpty()) it - cell else it + (cell to values) }
 
-    /** The × on a card: the metric leaves the selection; with none left, back to the picker. */
-    fun drop(id: MetricId) {
-        _selected.update { it - id }
-        _values.update { it - id }
-        if (_selected.value.isEmpty()) _step.value = Step.Pick
+    /** The × on a card, or a second tap on its cell: the cell leaves; with none left, back to the picker. */
+    fun drop(cell: Cell) {
+        _cells.update { it - cell }
+        _values.update { it - cell }
+        if (_cells.value.isEmpty()) _step.value = Step.Pick
     }
 
-    /** Back to how it opened (the day pane, closed or saved): the starting selection, nothing entered. */
-    fun restart() {
-        _query.value = ""
-        _selected.value = preselected
+    /** "Clear" (Fold open): every cell and what its card held. */
+    fun clear() {
+        _cells.value = emptyList()
         _values.value = emptyMap()
         _step.value = Step.Pick
+    }
+
+    /** Back to an empty screen (add mode closed or saved on the Tracker week board). */
+    fun restart() {
+        _query.value = ""
+        clear()
     }
 
     fun previous(metric: MetricDefinition): Flow<PreviousValue?> = previousEntry(records, metric, editing = null, clock)
 
     /**
-     * "Save N entries": every selected card with all its values becomes an entry taken now; cards
-     * with nothing (or part of a pair) are skipped, never blocking the others. Stops at the first
-     * failure, with what was saved before it kept.
+     * "Save N entries": every card with all its values becomes an entry ([entryTime]); cards with
+     * nothing (or part of a pair) are skipped, never blocking the others. Stops at the first failure,
+     * with what was saved before it kept.
      */
     fun save(): AppResult<Int> {
         val now = ZonedDateTime.now(clock)
-        val toSave = filled(_selected.value, _values.value)
-        toSave.forEach { (metric, values) ->
-            val result = records.save(entryRecord(records.newId(), metric, values, now, clock))
+        val toSave = filled(_cells.value, _values.value)
+        toSave.forEach { (cell, metric, values) ->
+            val result = records.save(entryRecord(records.newId(), metric, values, entryTime(cell.day, now), clock))
             if (result is AppResult.Error) return result
         }
         return AppResult.Success(toSave.size)
     }
 }
 
-/** The selected metrics whose card is complete, in card order, with their values. */
-internal fun filled(selected: List<MetricId>, values: Map<MetricId, Map<String, Double>>): List<Pair<MetricDefinition, Map<String, Double>>> =
-    selected.mapNotNull { id ->
-        val metric = MetricRegistry[id] ?: return@mapNotNull null
-        val entered = values[id] ?: return@mapNotNull null
-        (metric to entered).takeIf { isComplete(metric, entered) }
+/** A card ready to save: its cell, its metric and its values. */
+internal data class FilledCard(val cell: Cell, val metric: MetricDefinition, val values: Map<String, Double>)
+
+/** The cells whose card is complete, in the given order, with their values. */
+internal fun filled(cells: List<Cell>, values: Map<Cell, Map<String, Double>>): List<FilledCard> =
+    cells.mapNotNull { cell ->
+        val metric = MetricRegistry[cell.metric] ?: return@mapNotNull null
+        val entered = values[cell] ?: return@mapNotNull null
+        FilledCard(cell, metric, entered).takeIf { isComplete(metric, entered) }
     }
+
+/**
+ * When an entry on [day] is taken: on today, [now] (the time of Save, no time field); on another day,
+ * the same time of day, until the card's time picker is designed (Notion: *Design: time picker on an
+ * Add records card for a past day*).
+ */
+internal fun entryTime(day: LocalDate, now: ZonedDateTime): ZonedDateTime =
+    if (day == now.toLocalDate()) now else ZonedDateTime.of(day, now.toLocalTime(), now.zone)
+
+/** The cards' order on the open Fold (board N): newest day first, then registry order. */
+internal fun cardOrder(cells: List<Cell>): List<Cell> {
+    val rank = MetricRegistry.all.withIndex().associate { (index, metric) -> metric.id to index }
+    return cells.sortedWith(compareByDescending<Cell> { it.day }.thenBy { rank[it.metric] ?: Int.MAX_VALUE })
+}

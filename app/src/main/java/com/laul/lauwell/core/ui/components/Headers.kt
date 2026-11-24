@@ -33,8 +33,8 @@ import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /**
  * What the "+" in a tab's header does: open Add records (design board K). Provided by the nav host
- * for the tab shown, and overridden by the open Fold's Tracker list + detail ("Add to this day",
- * board H3); null (the default) leaves the "+" out.
+ * for the tab shown, and overridden on the open Fold by the Tracker week board (add mode in place)
+ * and the Tracker list + detail (the metric on screen added; board O); null (the default) leaves the "+" out.
  */
 val LocalAddRecords = compositionLocalOf<(() -> Unit)?> { null }
 

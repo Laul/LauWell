@@ -34,11 +34,17 @@ object Routes {
     /** The Health Connect grant screen: once after sign-in, then from Settings; no bottom bar. */
     const val HEALTH_CONNECT = "health-connect"
 
-    /** Add records, from a tab's "+"; no bottom bar. [ADD_FROM_ARG] is the tab, which decides what opens first. */
+    /**
+     * Add records, from a tab's "+"; no bottom bar (on a wide window the rail stays, that tab selected).
+     * [ADD_FROM_ARG] is the tab, which decides what opens first; [ADD_METRIC_ARG], when opened from a
+     * metric's detail on the open Fold, the metric added from the start.
+     */
     const val ADD_FROM_ARG = "from"
-    const val ADD_RECORDS = "add-records?$ADD_FROM_ARG={$ADD_FROM_ARG}"
+    const val ADD_METRIC_ARG = "metric"
+    const val ADD_RECORDS = "add-records?$ADD_FROM_ARG={$ADD_FROM_ARG}&$ADD_METRIC_ARG={$ADD_METRIC_ARG}"
 
-    fun addRecords(from: String): String = "add-records?$ADD_FROM_ARG=$from"
+    fun addRecords(from: String, metric: MetricId? = null): String =
+        "add-records?$ADD_FROM_ARG=$from" + (metric?.let { "&$ADD_METRIC_ARG=${it.value}" } ?: "")
 
     const val METRIC_ID_ARG = "metricId"
     const val METRIC_DETAIL = "metric/{$METRIC_ID_ARG}"
