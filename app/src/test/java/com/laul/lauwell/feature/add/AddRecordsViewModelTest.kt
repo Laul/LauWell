@@ -53,20 +53,17 @@ class AddRecordsViewModelTest {
 
     @Test
     fun `from a detail, the metric starts added on today, once`() {
-        viewModel.preselect(Fatigue.id, recordedToday = false)
+        viewModel.preselect(Fatigue.id)
         assertEquals(listOf(Cell(Fatigue.id, today)), viewModel.cells.value)
         viewModel.drop(Cell(Fatigue.id, today))
-        viewModel.preselect(Fatigue.id, recordedToday = false)
+        viewModel.preselect(Fatigue.id)
         assertEquals(emptyList<Cell>(), viewModel.cells.value)
     }
 
     @Test
-    fun `from a detail, nothing is added when it is recorded today or can't be logged by hand`() {
-        viewModel.preselect(Fatigue.id, recordedToday = true)
+    fun `from a detail, nothing is added when it can't be logged by hand`() {
+        viewModel.preselect(HeartRate.id)
         assertEquals(emptyList<Cell>(), viewModel.cells.value)
-        val other = AddRecordsViewModel(EverythingOnToggleRepository, records, clock, AddFrom.Tracker)
-        other.preselect(HeartRate.id, recordedToday = false)
-        assertEquals(emptyList<Cell>(), other.cells.value)
     }
 
     @Test

@@ -56,12 +56,12 @@ import java.time.Clock
 
 /**
  * Add records on the open Fold (board O) when opened from Today's "+" or a metric's detail: the
- * Tracker week board in add mode, beside the nav rail. From a detail, [metric] starts added on today
- * unless it is already recorded today. [onClose] leaves (×, or once saved). The Tracker week view's
+ * Tracker week board in add mode, beside the nav rail. From a detail, [metric] starts added on today.
+ * × leaves with [onClose] (back where it was opened); Save with [onSaved] (the Tracker week board). The Tracker week view's
  * own "+" switches its board in place instead (TrackerScreen).
  */
 @Composable
-fun AddRecordsWideScreen(from: AddFrom, metric: MetricId?, onClose: () -> Unit) {
+fun AddRecordsWideScreen(from: AddFrom, metric: MetricId?, onClose: () -> Unit, onSaved: () -> Unit) {
     val tracker = appViewModel {
         TrackerViewModel(toggleRepository, displayPreferences, dailySummaries, healthSync, dayHistory, Clock.systemDefaultZone())
     }
@@ -69,10 +69,7 @@ fun AddRecordsWideScreen(from: AddFrom, metric: MetricId?, onClose: () -> Unit) 
     val viewModel = appViewModel { AddRecordsViewModel(toggleRepository, recordRepository, Clock.systemDefaultZone(), from) }
     val groups by tracker.groups.collectAsStateWithLifecycle()
     val board by tracker.board.collectAsStateWithLifecycle()
-    LaunchedEffect(metric, board) {
-        val current = board ?: return@LaunchedEffect
-        if (metric != null && current.isCurrent) viewModel.preselect(metric, recordedToday = current.rows[metric]?.days?.lastOrNull() != null)
-    }
+    LaunchedEffect(metric) { metric?.let(viewModel::preselect) }
     WeekBoardScreen(
         groups = groups,
         board = board,
@@ -81,14 +78,15 @@ fun AddRecordsWideScreen(from: AddFrom, metric: MetricId?, onClose: () -> Unit) 
         onOpenSettings = {},
         add = viewModel,
         onCloseAdd = onClose,
+        onSavedAdd = onSaved,
     )
 }
 
 /**
- * The week board in add mode (board N). Left: search, the week, and the table, where tapping an
- * empty cell adds that metric on that day (again: removes it). Right: the Tracker's day pane for the
+ * The week board in add mode (board N). Left: search, the week, and the table, where tapping a
+ * cell of a metric you log by hand adds an entry on that day, even when it has one (again: removes it). Right: the Tracker's day pane for the
  * [selected] day (what is already recorded), then one card per added cell, newest day first, and
- * "Save N entries". × ([onClose]) asks first when a card holds a value; Save closes too.
+ * "Save N entries". × ([onClose]) asks first when a card holds a value; once saved, [onSaved].
  */
 @Composable
 internal fun AddRecordsBoard(
@@ -99,6 +97,7 @@ internal fun AddRecordsBoard(
     onMoveWeek: (Int) -> Unit,
     viewModel: AddRecordsViewModel,
     onClose: () -> Unit,
+    onSaved: () -> Unit = onClose,
 ) {
     val colors = LauWellTheme.colors
     val spacing = LauWellTheme.spacing
@@ -196,7 +195,15 @@ internal fun AddRecordsBoard(
                         if (cells.isEmpty()) {
                             FilledButton("Select one or more cells", onClick = {}, enabled = false)
                         } else {
-                            SaveButton(filled(cells, values).size, viewModel, onSaved = leave, onError = { error = it })
+                            SaveButton(
+                                filled(cells, values).size,
+                                viewModel,
+                                onSaved = {
+                                    viewModel.restart()
+                                    onSaved()
+                                },
+                                onError = { error = it },
+                            )
                         }
                     }
                 }

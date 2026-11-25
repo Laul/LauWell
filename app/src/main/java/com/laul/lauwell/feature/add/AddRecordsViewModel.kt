@@ -85,14 +85,14 @@ class AddRecordsViewModel(
     }
 
     /**
-     * Opened from a metric's detail (Fold open, board O): that metric is added on today, unless it
-     * can't be logged by hand or is [recordedToday]. Once per screen.
+     * Opened from a metric's detail (Fold open, board O): that metric is added on today (another
+     * entry when it already has one), unless it can't be logged by hand. Once per screen.
      */
-    fun preselect(id: MetricId, recordedToday: Boolean) {
+    fun preselect(id: MetricId) {
         if (preselected) return
         preselected = true
         val metric = MetricRegistry[id] ?: return
-        if (metric.canLog && !recordedToday && _cells.value.isEmpty()) _cells.value = listOf(Cell(id, today()))
+        if (metric.canLog && _cells.value.isEmpty()) _cells.value = listOf(Cell(id, today()))
     }
 
     /** "Log N metrics": on to the cards. */

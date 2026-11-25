@@ -186,7 +186,13 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                 if (LocalWideWindow.current) {
                                     // The open Fold: the week table beside the rail (board N, O).
                                     val metric = entry.arguments?.getString(Routes.ADD_METRIC_ARG)?.let { runCatching { MetricId(it) }.getOrNull() }
-                                    AddRecordsWideScreen(from = from, metric = metric, onClose = navController::popBackStack)
+                                    AddRecordsWideScreen(
+                                        from = from,
+                                        metric = metric,
+                                        onClose = navController::popBackStack,
+                                        // Saved: the Tracker week board, where the new entries show.
+                                        onSaved = { navController.selectTab(TopLevelTab.Tracker) },
+                                    )
                                 } else {
                                     PhoneWidth { AddRecordsScreen(from = from, onClose = navController::popBackStack) }
                                 }

@@ -76,7 +76,7 @@ import java.util.Locale
  *
  * With [add] set, the same screen is in add mode (Add records on the open Fold, board N): the charts
  * become dots and "+" cells, and the cards take the right side; the week and the selected day stay.
- * [onCloseAdd] leaves add mode (×, or once saved).
+ * [onCloseAdd] leaves add mode (×), [onSavedAdd] once saved (by default the same).
  */
 @Composable
 internal fun WeekBoardScreen(
@@ -87,12 +87,13 @@ internal fun WeekBoardScreen(
     onOpenSettings: () -> Unit,
     add: AddRecordsViewModel? = null,
     onCloseAdd: () -> Unit = {},
+    onSavedAdd: () -> Unit = onCloseAdd,
 ) {
     val spacing = LauWellTheme.spacing
     // The selected day, as an index in the week (the last = the week's end); today at first.
     var selected by rememberSaveable { mutableIntStateOf(MiniChartDays - 1) }
     if (add != null) {
-        AddRecordsBoard(groups, board, selected, onSelect = { selected = it }, onMoveWeek, add, onClose = onCloseAdd)
+        AddRecordsBoard(groups, board, selected, onSelect = { selected = it }, onMoveWeek, add, onClose = onCloseAdd, onSaved = onSavedAdd)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -333,9 +334,9 @@ private fun BoardRow(
 
 /**
  * One day of a metric in add mode (board N): a dot when recorded (today's in the category colour,
- * the others in its stroke), a dashed ring with "+" once added, a small "+" when it can be added
- * (logged by hand, nothing recorded), else nothing. A tap selects the day; on a cell you can log it
- * also adds or removes it ([onToggle]).
+ * the others in its stroke), a small grey "+" when not. On a metric you log by hand a tap adds that
+ * day, another entry when it already has one, and the cell gets a dashed ring; a second tap removes
+ * it ([onToggle]). A tap also selects the day. Sensor metrics only show their dots.
  */
 @Composable
 private fun BoardCell(
@@ -350,38 +351,37 @@ private fun BoardCell(
 ) {
     val colors = LauWellTheme.colors
     val color = colors.forCategory(metric.category)
-    val canToggle = metric.canLog && !recorded
+    val canToggle = metric.canLog
     val day = date.format(CellDay)
-    val description = when {
-        recorded -> "${metric.label}, recorded on $day"
-        added -> "${metric.label} on $day, added"
-        canToggle -> "Add ${metric.label} on $day"
-        else -> "${metric.label}, not logged on $day"
+    val description = buildString {
+        append(metric.label)
+        append(if (recorded) ", recorded on $day" else ", not logged on $day")
+        if (added) append(", entry added")
     }
     Box(
         modifier = modifier
-            .clickable(role = Role.Button, onClickLabel = if (canToggle) (if (added) "Remove" else "Add") else "Show this day") {
+            .clickable(role = Role.Button, onClickLabel = if (canToggle) (if (added) "Remove the entry" else "Add an entry") else "Show this day") {
                 if (canToggle) onToggle()
                 onSelect()
             }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            recorded -> CategoryDot(if (isToday) color.fg else color.stroke)
-            added -> {
-                Canvas(Modifier.size(AddedRing)) {
-                    val stroke = 1.5.dp.toPx()
-                    val radius = (size.minDimension - stroke) / 2
-                    drawCircle(color.tint, radius)
-                    drawCircle(
-                        color = color.fg,
-                        radius = radius,
-                        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx()))),
-                    )
-                }
-                LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = color.fg, size = 16.dp)
+        if (added) {
+            Canvas(Modifier.size(AddedRing)) {
+                val stroke = 1.5.dp.toPx()
+                val radius = (size.minDimension - stroke) / 2
+                drawCircle(color.tint, radius)
+                drawCircle(
+                    color = color.fg,
+                    radius = radius,
+                    style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx()))),
+                )
             }
+        }
+        when {
+            recorded -> CategoryDot(if (isToday || added) color.fg else color.stroke)
+            added -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = color.fg, size = 16.dp)
             canToggle -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = colors.ink2, size = 14.dp)
         }
     }
