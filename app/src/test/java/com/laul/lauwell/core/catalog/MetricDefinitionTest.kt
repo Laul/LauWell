@@ -103,10 +103,11 @@ class MetricDefinitionTest {
     }
 
     @Test
-    fun `a metric also read from Health Connect is not offered for logging yet`() {
+    fun `a metric with an entry template is offered for logging, also when read from Health Connect`() {
         assertEquals(true, MindMetrics.Mood.canLog)
-        // Blood pressure has its template, but waits for the manual vs device rule.
-        assertEquals(false, CardiovascularMetrics.BloodPressure.canLog)
+        // Blood pressure: your readings count alongside the device's (manual vs device rule).
+        assertEquals(true, CardiovascularMetrics.BloodPressure.canLog)
+        // Heart rate has no template yet.
         assertEquals(false, CardiovascularMetrics.HeartRate.canLog)
     }
 }

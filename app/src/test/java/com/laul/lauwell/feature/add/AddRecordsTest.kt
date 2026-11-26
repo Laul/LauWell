@@ -19,21 +19,25 @@ class AddRecordsTest {
 
     @Test
     fun `only metrics that can be logged are offered`() {
-        // Blood pressure waits for the manual vs device rule; sensor metrics have no template.
-        assertEquals(listOf(Mood, Fatigue), offered)
+        // Sensor-only metrics have no template; blood pressure has one, though Health Connect reads it too.
+        assertEquals(listOf(BloodPressure, Mood, Fatigue), offered)
     }
 
     @Test
     fun `one accordion per category with something to log, in the categories' order`() {
         assertEquals(
-            listOf(CategoryGroup(Category.Lifestyle, listOf(Mood)), CategoryGroup(Category.Symptoms, listOf(Fatigue))),
+            listOf(
+                CategoryGroup(Category.Vitals, listOf(BloodPressure)),
+                CategoryGroup(Category.Lifestyle, listOf(Mood)),
+                CategoryGroup(Category.Symptoms, listOf(Fatigue)),
+            ),
             categoryGroups(offered),
         )
     }
 
     @Test
     fun `frequent is the quick-log set, in its order`() {
-        assertEquals(listOf(Fatigue, Mood), frequent(offered))
+        assertEquals(listOf(Fatigue, BloodPressure, Mood), frequent(offered))
     }
 
     @Test

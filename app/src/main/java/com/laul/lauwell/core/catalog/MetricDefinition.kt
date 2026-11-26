@@ -91,11 +91,10 @@ data class MetricDefinition(
 
     /**
      * Offered for logging: Add records, the quick-log chips and the detail screen's Log button. A
-     * metric also read from Health Connect waits for the rule on manual vs device values (Notion:
-     * *Manual vs device rule for metrics with both sources*): until then its entries would be saved
-     * but never shown, since its summaries come from Health Connect only.
+     * metric also read from Health Connect is too: your readings count alongside the device's
+     * (`core.summary.mergeDays`, Notion: *Manual vs device rule for metrics with both sources*).
      */
-    val canLog: Boolean get() = entry != null && healthConnectTypes.isEmpty()
+    val canLog: Boolean get() = entry != null
 
     /**
      * Has a latest value to show on a pinned tile (value and unit; goal progress when it has a

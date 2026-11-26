@@ -56,7 +56,7 @@ flowchart LR
 
   subgraph READ["One read path for screens"]
     direction TB
-    DSRC["<b>DailySummarySource</b><br/>synced metric: Room.<br/>logged metric: its entries,<br/>averaged per day"]:::dom
+    DSRC["<b>DailySummarySource</b><br/>synced metric: Room.<br/>logged metric: its entries.<br/>Both: merged per day"]:::dom
     HIST["<b>DayHistory</b><br/>scroll back: loads older<br/>chunks from Health Connect<br/>into Room"]:::dom
     MS["<b>MetricSummaries, ChartSpec</b><br/>value, takeaway,<br/>sparkline, chart slots"]:::dom
     SCR["<b>Today, Tracker, detail</b>"]:::scr

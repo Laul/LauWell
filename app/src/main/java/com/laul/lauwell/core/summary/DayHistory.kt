@@ -43,21 +43,27 @@ class DayHistory(
 
     /**
      * The first day [metric] has data, or null with none: where scrolling stops. A night counts on
-     * the morning it ends, as its summaries do.
+     * the morning it ends, as its summaries do. A metric with both sources starts at the older of
+     * Health Connect's first record and your first entry.
      */
-    suspend fun firstDay(metric: MetricDefinition): LocalDate? = try {
-        if (isSynced(metric)) {
-            source.oldestRecordTime(metric)?.atZone(clock.zone)?.toLocalDate()
-                ?.let { if (metric.nightly) it.plusDays(1) else it }
-        } else {
-            (records.measurements(metric.id).first() as? AppResult.Success)?.data
-                ?.minOfOrNull { it.time }?.atZone(clock.zone)?.toLocalDate()
-        }
+    suspend fun firstDay(metric: MetricDefinition): LocalDate? {
+        val synced = if (isSynced(metric)) firstSyncedDay(metric) else null
+        val logged = if (metric.isManual) firstEntryDay(metric) else null
+        return listOfNotNull(synced, logged).minOrNull()
+    }
+
+    private suspend fun firstSyncedDay(metric: MetricDefinition): LocalDate? = try {
+        source.oldestRecordTime(metric)?.atZone(clock.zone)?.toLocalDate()
+            ?.let { if (metric.nightly) it.plusDays(1) else it }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null // Not readable (no permission, Health Connect busy): only the cached days show.
     }
+
+    private suspend fun firstEntryDay(metric: MetricDefinition): LocalDate? =
+        (records.measurements(metric.id).first() as? AppResult.Success)?.data
+            ?.minOfOrNull { it.time }?.atZone(clock.zone)?.toLocalDate()
 
     /**
      * Makes sure [metric]'s days from [from] onward are in the cache, reading from Health Connect the

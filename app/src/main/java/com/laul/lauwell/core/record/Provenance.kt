@@ -6,8 +6,8 @@ import java.time.Instant
  * Where a record comes from and when it entered the system (PLAN.md → M2 → Provenance).
  *
  * Two apps reporting the same metric is settled by Health Connect's app priority, and we keep each
- * record's [origin] so the screen can name it. Manual vs device for one metric is decided with
- * manual entries (PLAN.md → Decisions → *Read first*).
+ * record's [origin] so the screen can name it. Your readings of a metric a device also records
+ * count alongside its own (PLAN.md → Decisions → *Manual vs device*, `core.summary.mergeDays`).
  *
  * @param recordedAt when the record was written to its store (Health Connect's last-modified time
  *   for synced data), not when the measured thing happened.
