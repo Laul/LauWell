@@ -149,7 +149,7 @@ private fun MetricDetail(metric: MetricDefinition) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
                 if (fromWatch(state.origins)) LauWellIcon(R.drawable.ic_watch, contentDescription = null, tint = colors.ink2, size = 16.dp)
                 BasicText(
-                    sourceLine(state.origins, state.lastSyncedAt, ZoneId.systemDefault()),
+                    sourceLine(state.origins, state.lastSyncedAt, ZoneId.systemDefault(), yours = state.latestHasEntry),
                     style = type.caption.copy(color = colors.ink2),
                 )
             }
@@ -165,14 +165,16 @@ private fun MetricDetail(metric: MetricDefinition) {
     )
 }
 
-/** A logged metric's entries in the period, newest first: when, the note under it, the value. Tap one to edit or delete it. */
+/**
+ * Your entries in the period, newest first: when, the note under it, the value. Tap one to edit or
+ * delete it. "Your entries" when a device records the metric too, so yours read apart from its samples.
+ */
 @Composable
 private fun EntryList(entries: List<Measurement>, metric: MetricDefinition, onEdit: (Measurement) -> Unit) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
-    val quantity = metric.quantities.first()
     val clock = Clock.systemDefaultZone()
-    Section("Entries") {
+    Section(if (metric.healthConnectTypes.isEmpty()) "Entries" else "Your entries") {
         Panel {
             entries.forEachIndexed { index, entry ->
                 if (index > 0) PanelDivider()
@@ -189,10 +191,7 @@ private fun EntryList(entries: List<Measurement>, metric: MetricDefinition, onEd
                         BasicText(entryWhen(entry, clock), style = type.item.copy(color = colors.ink))
                         entry.note?.let { BasicText(it, style = type.caption.copy(color = colors.ink2)) }
                     }
-                    BasicText(
-                        quantity.display(entry.values.getValue(quantity.key)) + quantity.unit,
-                        style = type.metricSmall.copy(color = colors.ink),
-                    )
+                    BasicText(entryValue(entry, metric), style = type.metricSmall.copy(color = colors.ink))
                 }
             }
         }

@@ -80,8 +80,10 @@ data class MetricDetailState(
     /** Where [latest]'s records come from, read from them: the daily aggregation gives no origins. */
     val origins: Set<DataOrigin> = emptySet(),
     val lastSyncedAt: Instant? = null,
-    /** A logged metric's entries in the period, newest first (time, value, note); empty for a synced one. */
+    /** Your entries in the period, newest first (time, value, note); empty for a metric you can't log. */
     val entries: List<Measurement> = emptyList(),
+    /** [latest]'s day has one of your entries: the source line names you too. */
+    val latestHasEntry: Boolean = false,
     /** The days on screen: what the stats, the day list and the entries cover. */
     val shownDays: ClosedRange<LocalDate>? = null,
 )
@@ -105,9 +107,9 @@ class MetricDetailViewModel(
     clock: Clock,
 ) : ViewModel() {
 
-    /** Your entries of a metric you log yourself; none for a synced one. */
+    /** Your entries of a metric you log yourself, also one Health Connect feeds too; none for a sensor-only one. */
     private val entries: Flow<List<Measurement>> =
-        if (metric.isManual && metric.healthConnectTypes.isEmpty()) {
+        if (metric.isManual) {
             records.measurements(metric.id).map { (it as? AppResult.Success)?.data.orEmpty() }
         } else {
             flowOf(emptyList())
@@ -184,7 +186,10 @@ class MetricDetailViewModel(
         )
     }.combine(entries) { state, entries ->
         val days = state.shownDays ?: state.period.days(LocalDate.now(clock))
-        state.copy(entries = entries.filter { localDay(it, clock) in days }.sortedByDescending { it.time })
+        state.copy(
+            entries = entries.filter { localDay(it, clock) in days }.sortedByDescending { it.time },
+            latestHasEntry = state.latest?.let { latest -> entries.any { localDay(it, clock) == latest.date } } ?: false,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MetricDetailState())
 
     /** A new grouping opens on today again. */
@@ -278,6 +283,22 @@ private fun latestOf(summaries: List<DailySummary>, today: LocalDate): DailySumm
 /** The local day [entry] was taken on: in its own offset, else the phone's. */
 internal fun localDay(entry: Measurement, clock: Clock): LocalDate =
     entry.time.atZone(entry.zoneOffset ?: clock.zone).toLocalDate()
+
+/**
+ * An entry's value as its row shows it: "4/5", "72 bpm", "118/76 mmHg" (values in quantity order,
+ * joined by "/" when they share a unit; a unit starting with "/" sticks to the number).
+ */
+internal fun entryValue(entry: Measurement, metric: MetricDefinition): String {
+    fun withUnit(number: String, unit: String) = when {
+        unit.isEmpty() || unit.startsWith("/") -> number + unit
+        else -> "$number $unit"
+    }
+    val quantities = metric.quantities
+    val numbers = quantities.map { q -> q.display(entry.values.getValue(q.key)) }
+    val shared = quantities.map { it.unit }.distinct().singleOrNull()
+    return if (shared != null) withUnit(numbers.joinToString("/"), shared)
+    else quantities.zip(numbers).joinToString(" · ") { (q, n) -> withUnit(n, q.unit) }
+}
 
 /** "Today · 21:00", "Yesterday · 08:15", "Mon 20 Oct · 21:00": when [entry] was taken, in its own offset. */
 internal fun entryWhen(entry: Measurement, clock: Clock): String {

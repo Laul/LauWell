@@ -3,6 +3,7 @@ package com.laul.lauwell.feature.add
 import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
+import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.HeartRate
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.feature.tracker.trackerGroups
@@ -19,15 +20,15 @@ class AddRecordsTest {
 
     @Test
     fun `only metrics that can be logged are offered`() {
-        // Sensor-only metrics have no template; blood pressure has one, though Health Connect reads it too.
-        assertEquals(listOf(BloodPressure, Mood, Fatigue), offered)
+        // Sensor-only metrics have no template; heart rate and blood pressure have one, though Health Connect reads them too.
+        assertEquals(listOf(HeartRate, BloodPressure, Mood, Fatigue), offered)
     }
 
     @Test
     fun `one accordion per category with something to log, in the categories' order`() {
         assertEquals(
             listOf(
-                CategoryGroup(Category.Vitals, listOf(BloodPressure)),
+                CategoryGroup(Category.Vitals, listOf(HeartRate, BloodPressure)),
                 CategoryGroup(Category.Lifestyle, listOf(Mood)),
                 CategoryGroup(Category.Symptoms, listOf(Fatigue)),
             ),

@@ -68,4 +68,12 @@ class SourceLineTest {
         assertTrue(fromWatch(setOf(DataOrigin(garmin, watch("Garmin", "Venu 3")))))
         assertFalse(fromWatch(setOf(DataOrigin(samsung, SourceDevice("Samsung", "Galaxy S25", DeviceType.Phone)))))
     }
+
+    @Test
+    fun `a day with your entry names you after the devices`() {
+        assertEquals(
+            "Health Connect · Garmin Forerunner 265 · you · not synced yet",
+            sourceLine(setOf(DataOrigin(garmin, watch("Garmin", "Forerunner 265"))), null, ZoneOffset.UTC, yours = true),
+        )
+    }
 }

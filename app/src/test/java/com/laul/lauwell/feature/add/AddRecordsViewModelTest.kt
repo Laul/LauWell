@@ -3,7 +3,7 @@ package com.laul.lauwell.feature.add
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.catalog.EverythingOnToggleRepository
 import com.laul.lauwell.core.catalog.MetricId
-import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.HeartRate
+import com.laul.lauwell.core.catalog.metrics.ActivityMetrics.Steps
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.core.common.AppResult
@@ -62,7 +62,7 @@ class AddRecordsViewModelTest {
 
     @Test
     fun `from a detail, nothing is added when it can't be logged by hand`() {
-        viewModel.preselect(HeartRate.id)
+        viewModel.preselect(Steps.id)
         assertEquals(emptyList<Cell>(), viewModel.cells.value)
     }
 

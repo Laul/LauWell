@@ -107,7 +107,8 @@ class MetricDefinitionTest {
         assertEquals(true, MindMetrics.Mood.canLog)
         // Blood pressure: your readings count alongside the device's (manual vs device rule).
         assertEquals(true, CardiovascularMetrics.BloodPressure.canLog)
-        // Heart rate has no template yet.
-        assertEquals(false, CardiovascularMetrics.HeartRate.canLog)
+        assertEquals(true, CardiovascularMetrics.HeartRate.canLog)
+        // A sensor-only metric has no template.
+        assertEquals(false, CardiovascularMetrics.RestingHeartRate.canLog)
     }
 }

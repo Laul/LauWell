@@ -28,7 +28,8 @@ object CardiovascularMetrics {
         subCategory = VitalsCardiovascular,
         shape = StorageShape.Measurement,
         icon = R.drawable.ic_favorite,
-        sources = setOf(DataSource.Wearable),
+        // The watch's samples, and a rate you take yourself now and then: both count (Manual vs device).
+        sources = setOf(DataSource.Wearable, DataSource.Manual),
         screens = setOf(NavScreen.Tracker),
         quantities = listOf(
             Quantity(
@@ -38,6 +39,8 @@ object CardiovascularMetrics {
                 normalRange = 60.0..100.0, // adult at rest
             ),
         ),
+        entry = EntryTemplate.Numbers,
+        aliases = listOf("HR", "pulse"),
         aggregation = Aggregation.MinAverageMax,
         chartKind = ChartKind.RangeBar,
         miniChart = MiniChartKind.Range, // lowest to highest per day
