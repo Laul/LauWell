@@ -68,20 +68,23 @@ index of them; its old *Milestones* section is read-only history.
 - Two levels only. **Parent** = a milestone (`Type = Milestone`), closed when all its children are Done.
   **Child** = one capability, bug or feature (`Parent item` set). Not a checklist item: group small steps into one row.
 - Columns (exact names): `Task Name`, `Type` (Milestone, Feature, Bug, Design, Tech, Verify on device),
-  `Status` (Not started, Next up, In progress, Hold On / Blocked, Done, Wont do — `Hold On / Blocked` flags a task put on hold because something
-  is missing, e.g. a design still to do or another feature not finished; it is a flag, unlike the `Blocked by` /
-  `Blocking` relations, which set the implementation order), `Priority` (`P0 • Critical`, `P1 • High`, `P2 • Medium`,
+  `Status` (Backlog = parked, not planned; Not started = planned in a milestone; Next up = ready, head of the queue;
+  In progress; Paused = started then stopped on purpose, say why in `Description`; Done; Wont do), `Blocked?` (formula, read-only:
+  true while a `Blocked by` row is not Done or Wont do — blocked is derived, never a status; `Blocked by` / `Blocking` set the
+  implementation order), `Priority` (`P0 • Critical`, `P1 • High`, `P2 • Medium`,
   `P3. Low` — note the dot on P3), `Effort (days count)` (number of days, estimate), `Screens relation`
   (multi-select: `01. Sign in`, `02. Today`, `03. Tracker`, `04. Care`, `05. Records`, `06. Settings`),
   `Parent item`, `Blocked by` / `Blocking`, `[Start - End] Dates` (a date or a start–end range; property keys `date:[Start - End] Dates:start` / `:end`),
   `Description`, `PLAN.md ref` (where the item came from in the old plan, may be empty),
   `Changes architecture?` (checkbox: tick when the task changes the structure of the app or its data).
 
-**"What's next?"** — query the database for rows with `Type != Milestone` and `Status` not Done or Wont do, then answer with:
+**"What's next?"** — query the database for rows with `Type != Milestone` and `Status` in Not started, Next up or In progress
+(Backlog is parked: leave it out unless asked), then answer with:
 1. anything `In progress`; then
 2. tasks marked `Next up`; then
 3. the rest by `Priority` (P0 first), then smaller `Effort` first.
-Skip a task whose `Blocked by` contains a task that is not Done (fetch the blockers to check) and say which blocker it waits on.
+Skip a task whose `Blocked by` contains a task that is not Done or Wont do (fetch the blockers to check; the `Blocked?` column
+is not available to SQL) and say which blocker it waits on.
 Give the top 3 with parent milestone, effort and one line of why, and ask before starting if several are close.
 
 **While working**
@@ -116,7 +119,7 @@ Give the top 3 with parent milestone, effort and one line of why, and ask before
   Adding a tracker should be a registry entry, not a new navigation destination.
 - Navigation: four tabs, in a bottom bar, or a side rail on wide windows (≥ 600 dp: the Fold open, a phone
   on its side; search and the gear stay in each screen's header) — **Today** (quick-log row, pinned metrics, medications due,
-  symptom check, appointments in the next 14 days), **Tracker** (vitals,
+  appointments in the next 14 days), **Tracker** (vitals,
   symptoms, activity, sleep, mood, cycle, ostomy output), **Care** (treatments, appliances, the ostomy module,
   appointments) and **Records** (labs, documents, encounters, the History timeline); "Care" is a working name. Details and rationale:
   PLAN.md → Decisions → *App navigation*.
