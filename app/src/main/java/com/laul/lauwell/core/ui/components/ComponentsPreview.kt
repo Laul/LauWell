@@ -119,6 +119,27 @@ private fun EntryInputsPreview() {
     }
 }
 
+@Preview(name = "Date + time light", widthDp = 390, heightDp = 400)
+@Preview(name = "Date + time dark", widthDp = 390, heightDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DateTimeRowPreview() {
+    LauWellTheme {
+        // Design boards H and I: today with no time; Thu 26 at 07:40; drums blank on a past day; drums on 08:15 today.
+        val today = java.time.LocalDate.of(2026, 11, 27)
+        var day by remember { mutableStateOf(today) }
+        var time by remember { mutableStateOf<java.time.LocalTime?>(null) }
+        Column(
+            modifier = Modifier.fillMaxSize().background(LauWellTheme.colors.bg).padding(LauWellTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xxl),
+        ) {
+            DateTimeRow(day, { day = it }, time, { time = it }, Category.Vitals, today)
+            DateTimeRow(today.minusDays(1), {}, java.time.LocalTime.of(7, 40), {}, Category.Vitals, today)
+            DateTimeRow(today.minusDays(1), {}, null, {}, Category.Symptoms, today, openDrums = true)
+            DateTimeRow(today, {}, java.time.LocalTime.of(8, 15), {}, Category.Symptoms, today, openDrums = true)
+        }
+    }
+}
+
 // The design's sample week (UI-spec, mini-chart rules).
 private val SampleSteps = MiniChartData.Bars(listOf(7420.0, 9104.0, 5880.0, null, 8260.0, 6530.0, 4812.0), max = 10000.0, goal = 8000.0)
 private val SampleMood = MiniChartData.Line(listOf(3.0, 4.0, 4.0, 2.0, 3.0, 4.0, null), min = 1.0, max = 5.0)

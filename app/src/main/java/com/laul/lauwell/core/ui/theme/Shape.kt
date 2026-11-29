@@ -29,6 +29,10 @@ data class LauWellShapes(
     val meterStep: RoundedCornerShape = RoundedCornerShape(6.dp),
     /** The filled "+" in a tab's header (design board K). */
     val headerAction: RoundedCornerShape = RoundedCornerShape(14.dp),
+    /** The time drums lifted over a record's date + time row (design boards H, I). */
+    val drums: RoundedCornerShape = RoundedCornerShape(10.dp),
+    /** The tinted band behind the chosen hour and minute in the drums. */
+    val drumBand: RoundedCornerShape = RoundedCornerShape(6.dp),
 )
 
 /** Border widths from the locked design. */
