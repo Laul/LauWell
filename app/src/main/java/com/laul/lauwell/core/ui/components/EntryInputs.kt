@@ -327,8 +327,9 @@ fun FaceRating(
 }
 
 /**
- * One value typed in (blood pressure, design board K): a 70dp box outlined in the category stroke,
- * the [label] above the number in Mono and its [unit]. [text] is what was typed; the caller parses it.
+ * One value typed in (blood pressure; design boards H and I, "data first and large"): an 88dp box, the
+ * [label] at the top, the number in Mono 32 and its [unit] at the bottom. [text] is what was typed; the
+ * caller parses it.
  */
 @Composable
 fun NumberField(
@@ -344,18 +345,19 @@ fun NumberField(
     val shape = LauWellTheme.shapes.field
     Column(
         modifier = modifier
-            .height(70.dp)
+            .height(88.dp)
             .clip(shape)
             .border(LauWellTheme.strokes.control, colors.forCategory(category).stroke, shape)
             .background(colors.surface)
-            .padding(horizontal = LauWellTheme.spacing.sm, vertical = LauWellTheme.spacing.xs),
+            .padding(horizontal = LauWellTheme.spacing.panel, vertical = 10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         BasicText(label, style = type.caption.copy(color = colors.ink2))
         Row {
             BasicTextField(
                 value = text,
                 onValueChange = onTextChange,
-                textStyle = type.metricLarge.copy(fontSize = 30.sp, color = colors.ink),
+                textStyle = type.metricLarge.copy(fontSize = 32.sp, lineHeight = 40.sp, color = colors.ink),
                 cursorBrush = SolidColor(colors.ink),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -365,7 +367,7 @@ fun NumberField(
                     .widthIn(min = 24.dp)
                     .semantics { contentDescription = "$label in $unit" },
                 decorationBox = { field ->
-                    if (text.isEmpty()) BasicText("–", style = type.metricLarge.copy(fontSize = 30.sp, color = colors.ink2))
+                    if (text.isEmpty()) BasicText("–", style = type.metricLarge.copy(fontSize = 32.sp, lineHeight = 40.sp, color = colors.ink2))
                     field()
                 },
             )

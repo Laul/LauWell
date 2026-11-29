@@ -101,7 +101,7 @@ internal fun AddRecordsBoard(
 ) {
     val colors = LauWellTheme.colors
     val spacing = LauWellTheme.spacing
-    val cells by viewModel.cells.collectAsStateWithLifecycle()
+    val cards by viewModel.cards.collectAsStateWithLifecycle()
     val values by viewModel.values.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
@@ -157,11 +157,12 @@ internal fun AddRecordsBoard(
                             onSelect = onSelect,
                             onOpenMetric = null,
                             cells = BoardCells(
-                                isAdded = { metric, day -> Cell(metric, day) in cells },
+                                isAdded = { metric, day -> cards.any { it.cell == Cell(metric, day) } },
                                 onToggle = { metric, day ->
                                     val cell = Cell(metric.id, day)
-                                    if (values[cell].isNullOrEmpty()) viewModel.toggle(cell)
-                                    else confirm = "Removing ${metric.label} clears the value in its card." to { viewModel.drop(cell) }
+                                    val held = cards.any { it.cell == cell && !values[it.id].isNullOrEmpty() }
+                                    if (!held) viewModel.toggle(cell)
+                                    else confirm = "Removing ${metric.label} clears the value in its card." to { viewModel.toggle(cell) }
                                 },
                             ),
                         )
@@ -177,26 +178,26 @@ internal fun AddRecordsBoard(
                         verticalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         DaySummary(metrics, board, selected, recordedOnly = true)
-                        SelectedLine(cells.size, onClear = {
+                        SelectedLine(cards.size, onClear = {
                             if (values.isEmpty()) viewModel.clear() else confirm = "Clearing removes every card and its values." to viewModel::clear
                         })
                         error?.let { BasicText(it, style = LauWellTheme.typography.caption.copy(color = colors.ink2)) }
-                        if (cells.isEmpty()) {
+                        if (cards.isEmpty()) {
                             BasicText(
                                 "Tap + in the table to add a metric on that day.",
                                 style = LauWellTheme.typography.body.copy(color = colors.ink2),
                             )
                         } else {
-                            EntryCards(cardOrder(cells), values, viewModel, alwaysShowDay = true)
+                            EntryCards(cardOrder(cards), values, viewModel)
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(LauWellTheme.strokes.hairline).background(colors.panelLine))
                     Box(Modifier.fillMaxWidth().padding(horizontal = DayPanePadding, vertical = spacing.sm)) {
-                        if (cells.isEmpty()) {
+                        if (cards.isEmpty()) {
                             FilledButton("Select one or more cells", onClick = {}, enabled = false)
                         } else {
                             SaveButton(
-                                filled(cells, values).size,
+                                filled(cards, values).size,
                                 viewModel,
                                 onSaved = {
                                     viewModel.restart()

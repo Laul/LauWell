@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 @RunWith(AndroidJUnit4::class)
@@ -34,63 +35,77 @@ class AddRecordsViewModelTest {
     private val viewModel = AddRecordsViewModel(EverythingOnToggleRepository, records, clock, AddFrom.Tracker)
     private val today = LocalDate.of(2026, 11, 19)
 
+    private fun cards() = viewModel.cards.value
+
     @Test
-    fun `the phone picker adds on today, a second tap removes`() {
+    fun `the phone picker adds on today, a second tap removes every card of the metric`() {
         viewModel.toggleSelected(Fatigue.id)
-        assertEquals(listOf(Cell(Fatigue.id, today)), viewModel.cells.value)
+        assertEquals(listOf(Cell(Fatigue.id, today)), cards().map { it.cell })
+        viewModel.setDay(cards().single().id, today.minusDays(1))
         viewModel.toggleSelected(Fatigue.id)
-        assertEquals(emptyList<Cell>(), viewModel.cells.value)
+        assertEquals(emptyList<Card>(), cards())
     }
 
     @Test
-    fun `removing a cell drops what its card held`() {
+    fun `removing a cell drops what its cards held`() {
         val cell = Cell(Mood.id, today.minusDays(2))
         viewModel.toggle(cell)
-        viewModel.setValues(cell, mapOf("value" to 4.0))
+        viewModel.setValues(cards().single().id, mapOf("value" to 4.0))
         viewModel.toggle(cell)
-        assertEquals(emptyMap<Cell, Map<String, Double>>(), viewModel.values.value)
+        assertEquals(emptyMap<Int, Map<String, Double>>(), viewModel.values.value)
+    }
+
+    @Test
+    fun `a card keeps its id and values while its day and time change`() {
+        viewModel.toggleSelected(Mood.id)
+        val id = cards().single().id
+        viewModel.setValues(id, mapOf("value" to 4.0))
+        viewModel.setDay(id, today.minusDays(3))
+        viewModel.setTime(id, LocalTime.of(7, 40))
+        assertEquals(Card(id, Mood.id, today.minusDays(3), LocalTime.of(7, 40)), cards().single())
+        assertEquals(mapOf(id to mapOf("value" to 4.0)), viewModel.values.value)
     }
 
     @Test
     fun `from a detail, the metric starts added on today, once`() {
         viewModel.preselect(Fatigue.id)
-        assertEquals(listOf(Cell(Fatigue.id, today)), viewModel.cells.value)
-        viewModel.drop(Cell(Fatigue.id, today))
+        assertEquals(listOf(Cell(Fatigue.id, today)), cards().map { it.cell })
+        viewModel.drop(cards().single().id)
         viewModel.preselect(Fatigue.id)
-        assertEquals(emptyList<Cell>(), viewModel.cells.value)
+        assertEquals(emptyList<Card>(), cards())
     }
 
     @Test
     fun `from a detail, nothing is added when it can't be logged by hand`() {
         viewModel.preselect(Steps.id)
-        assertEquals(emptyList<Cell>(), viewModel.cells.value)
+        assertEquals(emptyList<Card>(), cards())
     }
 
     @Test
     fun `restart empties the screen`() {
         viewModel.toggleSelected(Mood.id)
-        viewModel.setValues(Cell(Mood.id, today), mapOf("value" to 4.0))
+        viewModel.setValues(cards().single().id, mapOf("value" to 4.0))
         viewModel.setQuery("fat")
         viewModel.restart()
-        assertEquals(emptyList<Cell>(), viewModel.cells.value)
-        assertEquals(emptyMap<Cell, Map<String, Double>>(), viewModel.values.value)
+        assertEquals(emptyList<Card>(), cards())
+        assertEquals(emptyMap<Int, Map<String, Double>>(), viewModel.values.value)
         assertEquals("", viewModel.query.value)
     }
 
     @Test
-    fun `save keeps the filled cards only, each on its day`() {
-        val todayMood = Cell(Mood.id, today)
-        val pastFatigue = Cell(Fatigue.id, today.minusDays(3))
-        viewModel.toggle(todayMood)
-        viewModel.toggle(pastFatigue)
+    fun `save keeps the filled cards only, each on its day, at its time or untimed`() {
+        viewModel.toggle(Cell(Mood.id, today))
+        viewModel.toggle(Cell(Fatigue.id, today.minusDays(3)))
         viewModel.toggle(Cell(Fatigue.id, today))
-        viewModel.setValues(todayMood, mapOf("value" to 4.0))
-        viewModel.setValues(pastFatigue, mapOf("value" to 6.0))
+        val (mood, pastFatigue) = cards()
+        viewModel.setValues(mood.id, mapOf("value" to 4.0))
+        viewModel.setTime(mood.id, LocalTime.of(7, 40))
+        viewModel.setValues(pastFatigue.id, mapOf("value" to 6.0))
         assertEquals(AppResult.Success(2), viewModel.save())
         assertEquals(listOf(Mood.id, Fatigue.id), saved.map { it.metric })
-        assertEquals(Instant.parse("2026-11-19T20:00:00Z"), saved[0].time)
+        assertEquals(Instant.parse("2026-11-19T07:40:00Z"), saved[0].time)
         assertEquals(true, saved[0].timeSet)
-        // Another day has no time of day yet: its 00:00, untimed.
+        // No time picked: 00:00 of its day, untimed.
         assertEquals(Instant.parse("2026-11-16T00:00:00Z"), saved[1].time)
         assertEquals(false, saved[1].timeSet)
     }
