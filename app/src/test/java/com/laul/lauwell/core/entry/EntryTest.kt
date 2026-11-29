@@ -17,6 +17,7 @@ import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -62,6 +63,26 @@ class EntryTest {
         assertEquals(first.provenance.recordedAt, edited.provenance.recordedAt)
         assertEquals(Instant.now(clock), edited.provenance.editedAt)
         assertEquals(mapOf("value" to 4.0), edited.values)
+    }
+
+    @Test
+    fun `a chosen time is kept, without one the entry sits at the start of its day, untimed`() {
+        val day = LocalDate.of(2026, 11, 25)
+        assertEquals(EntryTime(ZonedDateTime.of(day, LocalTime.of(8, 15), zone), timeSet = true), entryTime(day, LocalTime.of(8, 15), zone))
+        assertEquals(EntryTime(ZonedDateTime.of(day, LocalTime.MIDNIGHT, zone), timeSet = false), entryTime(day, null, zone))
+        // Where the clock jumps at midnight (Santiago, 2026-09-06), the day starts at 01:00.
+        val santiago = ZoneId.of("America/Santiago")
+        assertEquals(LocalTime.of(1, 0), entryTime(LocalDate.of(2026, 9, 6), null, santiago).at.toLocalTime())
+    }
+
+    @Test
+    fun `an untimed entry says so, and an edit keeps it as it was`() {
+        val at = entryTime(LocalDate.of(2026, 11, 25), null, zone)
+        val first = entryRecord(RecordId("m1"), Mood, mapOf("value" to 2.0), at.at, clock, timeSet = at.timeSet)
+        assertFalse(first.timeSet)
+        assertEquals(at.at.toInstant(), first.time)
+        assertFalse(entryRecord(first.id, Mood, mapOf("value" to 4.0), now, clock, original = first).timeSet)
+        assertTrue(entryRecord(RecordId("m2"), Mood, mapOf("value" to 4.0), now, clock).timeSet)
     }
 
     @Test

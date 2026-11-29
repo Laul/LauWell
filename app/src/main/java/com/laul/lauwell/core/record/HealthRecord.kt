@@ -34,6 +34,13 @@ sealed interface HealthRecord {
     /** The offset where it happened, to place it on the right local day; null when unknown. */
     val zoneOffset: ZoneOffset?
 
+    /**
+     * False when the user gave a day but no time: [time] is then 00:00 of that day in [zoneOffset], kept so
+     * charts have a real timestamp, and the app shows the date only (Notion → Decisions Tracker: *Recording
+     * time is optional*). Always true for device readings.
+     */
+    val timeSet: Boolean
+
     val provenance: Provenance
 
     /** Context links to other records, stored on the record that points (never copied both ways). */

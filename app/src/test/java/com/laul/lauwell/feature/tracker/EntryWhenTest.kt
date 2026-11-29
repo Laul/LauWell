@@ -29,4 +29,11 @@ class EntryWhenTest {
         assertEquals("Yesterday · 21:00", entryWhen(entry("2026-10-26T01:00:00Z"), clock))
         assertEquals("Tue 20 Oct · 21:00", entryWhen(entry("2026-10-21T01:00:00Z"), clock))
     }
+
+    @Test
+    fun `an entry without a time of day shows its day alone`() {
+        // 04:00 UTC is 00:00 at -4.
+        assertEquals("Yesterday", entryWhen(entry("2026-10-25T04:00:00Z").copy(timeSet = false), clock))
+        assertEquals("Tue 20 Oct", entryWhen(entry("2026-10-20T04:00:00Z").copy(timeSet = false), clock))
+    }
 }

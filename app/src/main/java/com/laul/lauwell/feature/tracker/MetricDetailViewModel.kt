@@ -300,10 +300,14 @@ internal fun entryValue(entry: Measurement, metric: MetricDefinition): String {
     else quantities.zip(numbers).joinToString(" · ") { (q, n) -> withUnit(n, q.unit) }
 }
 
-/** "Today · 21:00", "Yesterday · 08:15", "Mon 20 Oct · 21:00": when [entry] was taken, in its own offset. */
+/**
+ * "Today · 21:00", "Yesterday · 08:15", "Mon 20 Oct · 21:00": when [entry] was taken, in its own offset;
+ * the day alone ("Mon 20 Oct") when it has no time of day.
+ */
 internal fun entryWhen(entry: Measurement, clock: Clock): String {
     val at = entry.time.atZone(entry.zoneOffset ?: clock.zone)
-    return "${dayLabel(at.toLocalDate(), LocalDate.now(clock))} · ${at.format(EntryTime)}"
+    val day = dayLabel(at.toLocalDate(), LocalDate.now(clock))
+    return if (entry.timeSet) "$day · ${at.format(EntryTime)}" else day
 }
 
 /** "Today", "Yesterday", or "Tue 20 Oct". */

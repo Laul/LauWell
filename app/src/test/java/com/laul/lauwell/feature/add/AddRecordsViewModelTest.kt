@@ -89,6 +89,9 @@ class AddRecordsViewModelTest {
         assertEquals(AppResult.Success(2), viewModel.save())
         assertEquals(listOf(Mood.id, Fatigue.id), saved.map { it.metric })
         assertEquals(Instant.parse("2026-11-19T20:00:00Z"), saved[0].time)
-        assertEquals(Instant.parse("2026-11-16T20:00:00Z"), saved[1].time)
+        assertEquals(true, saved[0].timeSet)
+        // Another day has no time of day yet: its 00:00, untimed.
+        assertEquals(Instant.parse("2026-11-16T00:00:00Z"), saved[1].time)
+        assertEquals(false, saved[1].timeSet)
     }
 }

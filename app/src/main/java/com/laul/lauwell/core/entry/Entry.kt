@@ -10,6 +10,8 @@ import com.laul.lauwell.core.record.Source
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -24,10 +26,22 @@ import java.util.Locale
 fun isComplete(metric: MetricDefinition, values: Map<String, Double>): Boolean =
     metric.quantities.isNotEmpty() && metric.quantities.all { it.key in values }
 
+/** When an entry is taken: [at], and whether the user gave its time of day ([timeSet]). */
+data class EntryTime(val at: ZonedDateTime, val timeSet: Boolean)
+
 /**
- * The record a complete card becomes, taken [at] (the time of Save): logged by hand, in the offset
- * where it was taken, so it lands on the right local day. Editing an [original] keeps its id, time,
- * links, note and creation time, and stamps the edit.
+ * The rule for time (Notion → Decisions Tracker: *Recording time is optional*, 2026-11-28): the chosen
+ * [day] at the chosen [time]; with no time, the start of that day (00:00, or the first moment after a
+ * clock change at midnight) and untimed, so charts keep a real timestamp and the app shows the date only.
+ */
+fun entryTime(day: LocalDate, time: LocalTime?, zone: ZoneId): EntryTime =
+    if (time != null) EntryTime(ZonedDateTime.of(day, time, zone), timeSet = true)
+    else EntryTime(day.atStartOfDay(zone), timeSet = false)
+
+/**
+ * The record a complete card becomes, taken [at]: logged by hand, in the offset where it was taken, so
+ * it lands on the right local day; [timeSet] false when the user gave no time of day ([entryTime]).
+ * Editing an [original] keeps its id, time, links, note and creation time, and stamps the edit.
  */
 fun entryRecord(
     id: RecordId,
@@ -36,6 +50,7 @@ fun entryRecord(
     at: ZonedDateTime,
     clock: Clock,
     original: Measurement? = null,
+    timeSet: Boolean = true,
 ): Measurement {
     val template = requireNotNull(metric.entry) { "${metric.id} can't be logged by hand" }
     require(isComplete(metric, values) && values.keys.size == metric.quantities.size) { "${metric.id}: values ${values.keys} don't match its quantities" }
@@ -55,6 +70,7 @@ fun entryRecord(
             ?: Provenance(Source.Manual, recordingMethod = RecordingMethod.Manual, recordedAt = now),
         links = original?.links.orEmpty(),
         note = original?.note,
+        timeSet = original?.timeSet ?: timeSet,
     )
 }
 

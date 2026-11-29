@@ -29,6 +29,7 @@ data class Measurement(
     override val provenance: Provenance,
     override val links: List<RecordLink> = emptyList(),
     override val note: String? = null,
+    override val timeSet: Boolean = true,
 ) : HealthRecord {
     init {
         require(values.isNotEmpty()) { "$id: a measurement needs a value" }

@@ -81,6 +81,15 @@ class HttpSyncApiTest {
     }
 
     @Test
+    fun `time_set travels both ways, and a record without it counts as timed`() {
+        val untimed = entry.copy(record = entry.record.copy(timeSet = false))
+        assertEquals(false, untimed.toWire().getBoolean("time_set"))
+        assertEquals(untimed, recordRowsFromWire(untimed.toWire()))
+        val older = entry.toWire().apply { remove("time_set") }
+        assertEquals(true, recordRowsFromWire(older).record.timeSet)
+    }
+
+    @Test
     fun `pull reads the records back as rows`() = runBlocking {
         val wire = entry.toWire().put("change_seq", 42)
         answer(200 to """{"records":[$wire],"next":42,"more":true}""")

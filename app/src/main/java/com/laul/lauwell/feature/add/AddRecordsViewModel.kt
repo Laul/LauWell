@@ -8,8 +8,10 @@ import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.ToggleRepository
 import com.laul.lauwell.core.common.AppResult
+import com.laul.lauwell.core.entry.EntryTime
 import com.laul.lauwell.core.entry.PreviousValue
 import com.laul.lauwell.core.entry.entryRecord
+import com.laul.lauwell.core.entry.entryTime
 import com.laul.lauwell.core.entry.isComplete
 import com.laul.lauwell.core.entry.previousEntry
 import com.laul.lauwell.core.record.RecordRepository
@@ -140,7 +142,8 @@ class AddRecordsViewModel(
         val now = ZonedDateTime.now(clock)
         val toSave = filled(_cells.value, _values.value)
         toSave.forEach { (cell, metric, values) ->
-            val result = records.save(entryRecord(records.newId(), metric, values, entryTime(cell.day, now), clock))
+            val time = cardTime(cell.day, now)
+            val result = records.save(entryRecord(records.newId(), metric, values, time.at, clock, timeSet = time.timeSet))
             if (result is AppResult.Error) return result
         }
         return AppResult.Success(toSave.size)
@@ -159,12 +162,12 @@ internal fun filled(cells: List<Cell>, values: Map<Cell, Map<String, Double>>): 
     }
 
 /**
- * When an entry on [day] is taken: on today, [now] (the time of Save, no time field); on another day,
- * the same time of day, until the card's time picker is designed (Notion: *Design: time picker on an
- * Add records card for a past day*).
+ * When a card's entry on [day] is taken ([entryTime]): another day has no time of day (00:00, untimed).
+ * Today keeps [now], the time of Save, only until the cards get their time tile (Notion: *Add records
+ * cards: data first and large + date/time row*), which makes today untimed too unless a time is set.
  */
-internal fun entryTime(day: LocalDate, now: ZonedDateTime): ZonedDateTime =
-    if (day == now.toLocalDate()) now else ZonedDateTime.of(day, now.toLocalTime(), now.zone)
+internal fun cardTime(day: LocalDate, now: ZonedDateTime): EntryTime =
+    entryTime(day, now.toLocalTime().takeIf { day == now.toLocalDate() }, now.zone)
 
 /** The cards' order on the open Fold (board N): newest day first, then registry order. */
 internal fun cardOrder(cells: List<Cell>): List<Cell> {

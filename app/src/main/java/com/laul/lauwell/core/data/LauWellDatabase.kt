@@ -17,7 +17,8 @@ import androidx.room.RoomDatabase
  * table may still drop and recreate that table in its migration; never a user table.
  *
  * Versions: 1-2 the cache only (dropped on upgrade, nothing typed in it); 3 adds `record`,
- * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`.
+ * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`;
+ * 6 adds `record.time_set` (existing rows had a real time: 1).
  */
 @Database(
     entities = [
@@ -29,9 +30,12 @@ import androidx.room.RoomDatabase
         OutboxEntity::class,
         SyncCursorEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [
+        AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+    ],
 )
 abstract class LauWellDatabase : RoomDatabase() {
     abstract fun healthCacheDao(): HealthCacheDao

@@ -67,6 +67,22 @@ class LauWellDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `5 to 6 adds time_set, true on the records already there`() {
+        helper.createDatabase(DB, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO record (id, metric_id, shape, time_utc, source, recorded_at, schema_version) " +
+                    "VALUES ('r1', 'mood', 'Measurement', 1, 'manual', 1, 1)",
+            )
+        }
+        helper.runMigrationsAndValidate(DB, 6, true).use { db ->
+            db.query("SELECT time_set FROM record WHERE id = 'r1'").use {
+                it.moveToFirst()
+                assertEquals(1, it.getInt(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }

@@ -46,3 +46,7 @@ draw one card per metric with the same engine. It adds no service, so the table 
 In M9 `RecordRepository` gets a Room-backed implementation; the outbox and its sync job to Postgres (`EntrySync`,
 `EntrySyncWorker`, requested by `LauWellApplication` at each foreground) are built. Its callers do not change, so this
 table does not either.
+
+A record's time of day is optional (M10, 2026-11-28, decision *Recording time is optional*): `record.time_set` false
+means a day without a time, stored at its 00:00 (Room version 6, Postgres migration `0002_record_time_set.sql`, the
+`time_set` field of push and pull). It is a column on the entries store, not a new box, so the diagrams don't change.

@@ -1,7 +1,7 @@
 %% Proposed database schema, drafted with Claude 2026-11-01. Updated with Claude 2026-11-07 for the storage decisions of 2026-11-04
 %% (Neon Postgres as the single source of truth; own users + auth_identities tables) and the Shared foundation review of 2026-11-07
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
-%% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09); the rest is a proposal (Planning: M9).
+%% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
 erDiagram
@@ -74,6 +74,7 @@ erDiagram
     text metric_id
     text shape "Measurement, Event, Interval..."
     timestamptz time_utc
+    boolean time_set "false: a day, no time (00:00)"
     timestamptz end_time_utc "Interval only, optional"
     int zone_offset_s
     text source "manual, device, lab, import"

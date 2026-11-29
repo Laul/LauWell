@@ -6,6 +6,7 @@ import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.HeartRate
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
+import com.laul.lauwell.core.entry.EntryTime
 import com.laul.lauwell.feature.tracker.trackerGroups
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -92,10 +93,11 @@ class AddRecordsTest {
     }
 
     @Test
-    fun `an entry on today is taken at Save, on another day at the same time of day`() {
-        val now = ZonedDateTime.of(Day, LocalTime.of(14, 32), ZoneId.of("America/Toronto"))
-        assertEquals(now, entryTime(Day, now))
-        assertEquals(ZonedDateTime.of(Day.minusDays(3), LocalTime.of(14, 32), ZoneId.of("America/Toronto")), entryTime(Day.minusDays(3), now))
+    fun `a card on today is taken at Save, on another day at its 00_00 without a time`() {
+        val zone = ZoneId.of("America/Toronto")
+        val now = ZonedDateTime.of(Day, LocalTime.of(14, 32), zone)
+        assertEquals(EntryTime(now, timeSet = true), cardTime(Day, now))
+        assertEquals(EntryTime(ZonedDateTime.of(Day.minusDays(3), LocalTime.MIDNIGHT, zone), timeSet = false), cardTime(Day.minusDays(3), now))
     }
 
     @Test
