@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -152,15 +154,32 @@ internal fun stripDayName(day: LocalDate, today: LocalDate): String =
 internal fun drumTime(time: LocalTime): LocalTime =
     LocalTime.of(time.hour, time.minute / MinuteStep * MinuteStep)
 
-/** [time] [steps] hours later (earlier when negative), around the clock; the minutes stay. */
-internal fun stepHour(time: LocalTime, steps: Int): LocalTime = time.withHour(Math.floorMod(time.hour + steps, 24))
+/**
+ * [time] [steps] hours later (earlier when negative) on a 12-hour drum: 11, 12, 1… within its half of
+ * the day, which only the AM / PM drum changes; the minutes stay.
+ */
+internal fun stepHour(time: LocalTime, steps: Int): LocalTime =
+    time.withHour(time.hour / 12 * 12 + Math.floorMod(time.hour % 12 + steps, 12))
+
+/** [time] in the afternoon half of the day ([pm]) or the morning one, same clock reading. */
+internal fun withMeridiem(time: LocalTime, pm: Boolean): LocalTime = when {
+    pm && time.hour < 12 -> time.plusHours(12)
+    !pm && time.hour >= 12 -> time.minusHours(12)
+    else -> time
+}
+
+/** The hour as the 12-hour drum shows it: "12", "1" … "11". */
+internal fun hourText(time: LocalTime): String = (if (time.hour % 12 == 0) 12 else time.hour % 12).toString()
+
+/** "AM" or "PM". */
+internal fun meridiemText(time: LocalTime): String = if (time.hour < 12) "AM" else "PM"
 
 /** [time] [steps] 5-minute steps later (earlier when negative), within its hour, as a drum turns; the hour stays. */
 internal fun stepMinute(time: LocalTime, steps: Int): LocalTime =
     time.withMinute(Math.floorMod(time.minute / MinuteStep + steps, 60 / MinuteStep) * MinuteStep)
 
-/** "07:40". */
-internal fun timeText(time: LocalTime): String = time.format(TimeFormat)
+/** "7:40 AM". */
+internal fun timeText(time: LocalTime): String = "${hourText(time)}:${twoDigits(time.minute)} ${meridiemText(time)}"
 
 @Composable
 private fun DayStrip(
@@ -291,18 +310,32 @@ private fun TimeTile(
                     .padding(end = 22.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(timeText(time), style = type.metric.copy(fontSize = 22.sp, lineHeight = 26.sp, color = categoryColor.fg), maxLines = 1)
+                Row {
+                    BasicText(
+                        "${hourText(time)}:${twoDigits(time.minute)}",
+                        style = type.metric.copy(fontSize = 18.sp, color = categoryColor.fg),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    BasicText(
+                        " ${meridiemText(time)}",
+                        style = type.control.copy(fontSize = 12.sp, color = categoryColor.fg),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
             }
         }
         if (time != null) {
-            // The disc sits 4dp inside the tile's top-right corner, or 10dp above the row on the drums.
-            ClearBadge(onClear, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = if (drumsOpen) (-18).dp else (-4).dp))
+            // The disc sits 4dp inside the set tile's top-right corner; on the drums, centred on their top-right
+            // corner (14dp above the row), so it hides none of the AM / PM drum.
+            ClearBadge(onClear, Modifier.align(Alignment.TopEnd).offset(x = if (drumsOpen) 18.dp else 4.dp, y = if (drumsOpen) (-32).dp else (-4).dp))
         }
     }
 }
 
 /**
- * The hour and minute drums, 72dp tall, over the row and 14dp beyond it above and below: drag a drum up or down, or tap
+ * The hour (12-hour), minute and AM / PM drums, 72dp tall, over the row and 14dp beyond it above and below: drag a drum up or down, or tap
  * the value above or below the band, a haptic tick per step. Tapping the band puts the drums away.
  */
 @Composable
@@ -331,31 +364,47 @@ private fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () -
                 .background(categoryColor.tint),
         )
         Row(
-            Modifier.fillMaxSize().padding(end = 18.dp),
+            Modifier.fillMaxSize().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Blank (another day, no time yet): the first turn of either drum shows 12:00, then it moves.
-            Drum(time?.hour, unit = 1, around = 24, "Hour", { onChange(if (time == null) BlankStart else stepHour(time, it)) }, onClose, category)
+            // Blank (another day, no time yet): the first turn of any drum shows 12:00 PM, then it moves.
+            fun blank(offset: Int) = if (offset == 0) "––" else null
+            Drum("Hour", 28.dp, { offset -> time?.let { hourText(stepHour(it, offset)) } ?: blank(offset) }, { by ->
+                onChange(if (time == null) BlankStart else stepHour(time, by))
+            }, onClose, category)
             BasicText(":", style = LauWellTheme.typography.metric.copy(fontSize = 18.sp, color = categoryColor.fg))
-            Drum(time?.minute, unit = MinuteStep, around = 60, "Minutes", { onChange(if (time == null) BlankStart else stepMinute(time, it)) }, onClose, category)
+            Drum("Minutes", 28.dp, { offset -> time?.let { twoDigits(stepMinute(it, offset).minute) } ?: blank(offset) }, { by ->
+                onChange(if (time == null) BlankStart else stepMinute(time, by))
+            }, onClose, category)
+            // AM over PM, no wrap: the band holds one, the other shows below (AM) or above (PM).
+            Drum("AM or PM", 26.dp, { offset ->
+                time?.let {
+                    val pm = it.hour >= 12
+                    when (offset) {
+                        0 -> meridiemText(it)
+                        -1 -> if (pm) "AM" else null
+                        else -> if (pm) null else "PM"
+                    }
+                } ?: blank(offset)
+            }, { by -> onChange(if (time == null) BlankStart else withMeridiem(time, pm = by > 0)) }, onClose, category, small = true)
         }
     }
 }
 
 /**
- * One drum: [value] in the band, its neighbours ([unit] apart, wrapping at [around]) faded above and
- * below; "––" alone when blank. [step] moves it by a number of steps, positive = later.
+ * One drum, [width] wide: [label] (0 = the band, -1 above, 1 below; null for nothing) with the
+ * neighbours faded. [step] turns it by a number of steps, positive = later; [small] for AM / PM.
  */
 @Composable
 private fun Drum(
-    value: Int?,
-    unit: Int,
-    around: Int,
     name: String,
+    width: Dp,
+    label: (Int) -> String?,
     step: (Int) -> Unit,
     onClose: () -> Unit,
     category: Category,
+    small: Boolean = false,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
@@ -366,13 +415,14 @@ private fun Drum(
         step(by)
     }
     val close by rememberUpdatedState(onClose)
+    val current = label(0)
     Column(
         Modifier
-            .width(42.dp)
-            .fillMaxSize()
+            .width(width)
+            .fillMaxHeight()
             .semantics {
                 contentDescription = name
-                stateDescription = value?.let(::twoDigits) ?: "Not set"
+                stateDescription = current?.takeUnless { it == "––" } ?: "Not set"
             }
             .pointerInput(Unit) {
                 val itemPx = DrumItem.toPx()
@@ -403,11 +453,13 @@ private fun Drum(
     ) {
         listOf(-1, 0, 1).forEach { offset ->
             Box(Modifier.height(DrumItem).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val shown = if (value == null) "––" else twoDigits(Math.floorMod(value + offset * unit, around))
+                val shown = label(offset) ?: return@Box
                 if (offset == 0) {
-                    BasicText(shown, style = type.metric.copy(color = categoryColor.fg), maxLines = 1)
-                } else if (value != null) {
-                    BasicText(shown, style = type.metricSmall.copy(color = colors.ink), modifier = Modifier.alpha(0.4f), maxLines = 1)
+                    val style = if (small) type.control.copy(color = categoryColor.fg) else type.metric.copy(color = categoryColor.fg)
+                    BasicText(shown, style = style, maxLines = 1)
+                } else {
+                    val style = if (small) type.control.copy(fontSize = 11.sp, color = colors.ink) else type.metricSmall.copy(color = colors.ink)
+                    BasicText(shown, style = style, modifier = Modifier.alpha(0.4f), maxLines = 1)
                 }
             }
         }
@@ -443,4 +495,3 @@ private val BlankStart = LocalTime.NOON
 private val BadgeTarget = 36.dp
 private val WeekdayFormat = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 private val DayDescription = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")

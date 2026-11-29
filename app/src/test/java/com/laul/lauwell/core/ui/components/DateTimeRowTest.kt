@@ -35,11 +35,19 @@ class DateTimeRowTest {
     @Test
     fun `the drums open on 5-minute steps and turn around the clock`() {
         assertEquals(LocalTime.of(8, 10), drumTime(LocalTime.of(8, 14, 59)))
-        assertEquals(LocalTime.of(0, 15), stepHour(LocalTime.of(23, 15), 1))
-        assertEquals(LocalTime.of(23, 15), stepHour(LocalTime.of(0, 15), -1))
+        // The hour drum turns 11, 12, 1 within its half of the day; only AM / PM changes the half.
+        assertEquals(LocalTime.of(12, 15), stepHour(LocalTime.of(23, 15), 1))
+        assertEquals(LocalTime.of(11, 15), stepHour(LocalTime.of(0, 15), -1))
+        assertEquals(LocalTime.of(13, 15), stepHour(LocalTime.of(12, 15), 1))
+        assertEquals(LocalTime.of(19, 40), withMeridiem(LocalTime.of(7, 40), pm = true))
+        assertEquals(LocalTime.of(0, 5), withMeridiem(LocalTime.of(12, 5), pm = false))
+        assertEquals(LocalTime.of(7, 40), withMeridiem(LocalTime.of(7, 40), pm = false))
         assertEquals(LocalTime.of(8, 0), stepMinute(LocalTime.of(8, 55), 1))
         assertEquals(LocalTime.of(8, 55), stepMinute(LocalTime.of(8, 0), -1))
         assertEquals(LocalTime.of(8, 25), stepMinute(LocalTime.of(8, 15), 2))
-        assertEquals("07:40", timeText(LocalTime.of(7, 40)))
+        assertEquals("7:40 AM", timeText(LocalTime.of(7, 40)))
+        assertEquals("12:05 AM", timeText(LocalTime.of(0, 5)))
+        assertEquals("12:00 PM", timeText(LocalTime.NOON))
+        assertEquals("11:55 PM", timeText(LocalTime.of(23, 55)))
     }
 }
