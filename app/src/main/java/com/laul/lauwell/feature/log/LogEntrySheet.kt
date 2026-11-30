@@ -35,8 +35,10 @@ import java.time.ZoneId
 /**
  * The quick-log sheet, for a metric already known (a Today chip, Log on its detail screen): category
  * line, title, the metric's inputs from the form engine, then the date + time row (boards H, I) and
- * Save. A new entry starts empty, on today with no time (saved untimed unless one is picked); with an
- * [entry] the sheet edits it, prefilled with its values, day and time, and adds Delete. No note.
+ * Save. A new entry starts empty, on today at the current time (a quick entry is usually "now"); moved
+ * to an earlier day before its time was touched, it drops that time, so a past day is never given
+ * today's clock (saved untimed unless one is picked). With an [entry] the sheet edits it, prefilled
+ * with its values, day and time, and adds Delete. No note.
  * Opens for [metric], closes when it becomes null.
  */
 @Composable
@@ -61,6 +63,7 @@ fun LogEntrySheet(metric: MetricDefinition?, onDismiss: () -> Unit, entry: Measu
                 original = original,
                 previous = previous,
                 today = viewModel.today(),
+                now = viewModel.now(),
                 onSave = { values, day, time -> closeOnSuccess(viewModel.save(current, values, day, time, original)) },
                 onDelete = original?.let { { closeOnSuccess(viewModel.delete(it)) } },
             )
@@ -74,15 +77,18 @@ private fun EntryForm(
     original: Measurement?,
     previous: PreviousValue?,
     today: LocalDate,
+    now: LocalTime,
     onSave: (Map<String, Double>, LocalDate, LocalTime?) -> AppResult<Unit>,
     onDelete: (() -> AppResult<Unit>)?,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     var values by remember { mutableStateOf(original?.values.orEmpty()) }
-    val (originalDay, originalTime) = remember { original?.let { entryDayTime(it, ZoneId.systemDefault()) } ?: (today to null) }
+    val (originalDay, originalTime) = remember { original?.let { entryDayTime(it, ZoneId.systemDefault()) } ?: (today to now) }
     var day by remember { mutableStateOf(originalDay) }
     var time by remember { mutableStateOf(originalTime) }
+    // A new entry's time is the current one until the user sets or clears it.
+    var timeSuggested by remember { mutableStateOf(original == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -93,9 +99,15 @@ private fun EntryForm(
     EntryFields(metric, values, onValuesChange = { values = it }, previous = previous)
     DateTimeRow(
         day = day,
-        onDayChange = { day = it },
+        onDayChange = {
+            day = it
+            if (timeSuggested) time = now.takeIf { _ -> it == today }
+        },
         time = time,
-        onTimeChange = { time = it },
+        onTimeChange = {
+            time = it
+            timeSuggested = false
+        },
         category = metric.category,
         today = today,
         // An older entry being edited stays reachable in the strip.

@@ -14,11 +14,15 @@ import kotlinx.coroutines.flow.Flow
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 /** Saves and deletes what the quick-log sheet collects, in your account. */
 class LogEntryViewModel(private val records: RecordRepository, private val clock: Clock) : ViewModel() {
 
     fun today(): LocalDate = LocalDate.now(clock)
+
+    /** The time a new entry starts on: now, to the minute. */
+    fun now(): LocalTime = LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
 
     /**
      * Saves [values] for [metric] on [day], at [time] or untimed (00:00 of that day, [entryTime]). With
