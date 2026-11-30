@@ -143,8 +143,10 @@ private fun MetricDetail(metric: MetricDefinition) {
             Panel(contentPadding = PaddingValues(LauWellTheme.spacing.panel)) { Chart(chart, onFirstVisibleChange = viewModel::onFirstVisibleChange) }
         }
         state.stats?.takeIf { it.daysWithData > 0 }?.let { StatsRow(statItems(metric, it)) }
-        if (state.days.isNotEmpty()) DayList(state.days, metric)
-        if (state.entries.isNotEmpty()) EntryList(state.entries, metric, onEdit = { editing = it })
+        // A metric only you log: its days would repeat your entries, so the entries alone, editable.
+        val ownOnly = metric.healthConnectTypes.isEmpty()
+        if (state.days.isNotEmpty() && !ownOnly) DayList(state.days, metric)
+        if (state.entries.isNotEmpty()) EntryList(state.entries, metric, labelled = !ownOnly, onEdit = { editing = it })
         if (state.access == HealthAccess.Granted) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
                 if (fromWatch(state.origins)) LauWellIcon(R.drawable.ic_watch, contentDescription = null, tint = colors.ink2, size = 16.dp)
@@ -166,36 +168,40 @@ private fun MetricDetail(metric: MetricDefinition) {
 }
 
 /**
- * Your entries in the period, newest first: when, the note under it, the value. Tap one to edit or
- * delete it. "Your entries" when a device records the metric too, so yours read apart from its samples.
+ * Your entries in the period, newest first, styled as the day list (hairlines, no panel): when, the
+ * note, the value in Mono. Tap one to edit or delete it. [labelled] ("Your entries") when the day
+ * list of a device's data shows above, so yours read apart from it.
  */
 @Composable
-private fun EntryList(entries: List<Measurement>, metric: MetricDefinition, onEdit: (Measurement) -> Unit) {
+private fun EntryList(entries: List<Measurement>, metric: MetricDefinition, labelled: Boolean, onEdit: (Measurement) -> Unit) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     val clock = Clock.systemDefaultZone()
-    Section(if (metric.healthConnectTypes.isEmpty()) "Entries" else "Your entries") {
-        Panel {
-            entries.forEachIndexed { index, entry ->
-                if (index > 0) PanelDivider()
+    val rows: @Composable () -> Unit = {
+        Column {
+            entries.forEach { entry ->
+                PanelDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .clickable(role = Role.Button, onClickLabel = "Edit") { onEdit(entry) }
-                        .padding(vertical = LauWellTheme.spacing.xs),
+                        .heightIn(min = 46.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Edit") { onEdit(entry) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(entryWhen(entry, clock), style = type.item.copy(color = colors.ink))
-                        entry.note?.let { BasicText(it, style = type.caption.copy(color = colors.ink2)) }
-                    }
-                    BasicText(entryValue(entry, metric), style = type.metricSmall.copy(color = colors.ink))
+                    BasicText(entryWhen(entry, clock), style = type.item.copy(color = colors.ink), modifier = Modifier.weight(1f))
+                    entry.note?.let { BasicText(it, style = type.caption.copy(color = colors.ink2)) }
+                    BasicText(
+                        entryValue(entry, metric),
+                        style = type.metricSmall.copy(color = colors.ink, textAlign = TextAlign.End),
+                        modifier = Modifier.widthIn(min = 54.dp),
+                    )
                 }
             }
+            PanelDivider()
         }
     }
+    if (labelled) Section("Your entries") { rows() } else rows()
 }
 
 @Composable

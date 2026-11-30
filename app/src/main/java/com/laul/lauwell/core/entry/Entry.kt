@@ -39,6 +39,13 @@ fun entryTime(day: LocalDate, time: LocalTime?, zone: ZoneId): EntryTime =
     else EntryTime(day.atStartOfDay(zone), timeSet = false)
 
 /**
+ * The time a new entry starts with, and keeps until the user sets or clears it (decision "Date + time
+ * row on every record", revision 2026-11-29): [now] on [today], none on an earlier day, so a past day
+ * is never given today's clock. Shared by the quick-log sheet and the Add records cards.
+ */
+fun suggestedTime(day: LocalDate, today: LocalDate, now: LocalTime): LocalTime? = now.takeIf { day == today }
+
+/**
  * An entry's day and time of day as the date + time row shows them, in the offset it was taken in
  * ([zone] for an entry without one); no time when it is untimed.
  */

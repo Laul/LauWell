@@ -71,13 +71,34 @@ class AddRecordsViewModelTest {
     }
 
     @Test
+    fun `a card on today starts at the current time, which follows its day until the user sets it`() {
+        viewModel.addCard(Cell(Mood.id, today))
+        viewModel.addCard(Cell(Fatigue.id, today.minusDays(1)))
+        val (mood, fatigue) = cards()
+        assertEquals(LocalTime.of(20, 0), mood.time)
+        assertEquals(null, fatigue.time)
+        viewModel.setDay(mood.id, today.minusDays(2))
+        assertEquals(null, cards()[0].time)
+        viewModel.setDay(mood.id, today)
+        assertEquals(LocalTime.of(20, 0), cards()[0].time)
+        // Set by the user: it stays whatever the day.
+        viewModel.setTime(mood.id, LocalTime.of(9, 5))
+        viewModel.setDay(mood.id, today.minusDays(2))
+        assertEquals(LocalTime.of(9, 5), cards()[0].time)
+        // Cleared by the user: it stays cleared, even back on today.
+        viewModel.setTime(fatigue.id, null)
+        viewModel.setDay(fatigue.id, today)
+        assertEquals(null, cards()[1].time)
+    }
+
+    @Test
     fun `a card keeps its id and values while its day and time change`() {
         viewModel.toggleSelected(Mood.id)
         val id = cards().single().id
         viewModel.setValues(id, mapOf("value" to 4.0))
         viewModel.setDay(id, today.minusDays(3))
         viewModel.setTime(id, LocalTime.of(7, 40))
-        assertEquals(Card(id, Mood.id, today.minusDays(3), LocalTime.of(7, 40)), cards().single())
+        assertEquals(Card(id, Mood.id, today.minusDays(3), LocalTime.of(7, 40), timeSuggested = false), cards().single())
         assertEquals(mapOf(id to mapOf("value" to 4.0)), viewModel.values.value)
     }
 

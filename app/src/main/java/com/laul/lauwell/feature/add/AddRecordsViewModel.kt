@@ -13,6 +13,7 @@ import com.laul.lauwell.core.entry.entryRecord
 import com.laul.lauwell.core.entry.entryTime
 import com.laul.lauwell.core.entry.isComplete
 import com.laul.lauwell.core.entry.previousEntry
+import com.laul.lauwell.core.entry.suggestedTime
 import com.laul.lauwell.core.record.RecordRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 /** A square of the open Fold's week table (boards N, I): a metric on a day; it counts the cards there. */
 data class Cell(val metric: MetricId, val day: LocalDate)
@@ -32,9 +34,16 @@ data class Cell(val metric: MetricId, val day: LocalDate)
 /**
  * One card of Add records (boards H and I): a metric, the day it is for and, optionally, its time of
  * day. A card's [id] stays while its day or time change; several cards can share a metric and a day
- * (blood pressure taken 3 to 6 times a day).
+ * (blood pressure taken 3 to 6 times a day). While [timeSuggested], its time follows its day
+ * ([suggestedTime]: now on today, none on an earlier day); setting or clearing it ends that.
  */
-data class Card(val id: Int, val metric: MetricId, val day: LocalDate, val time: LocalTime? = null) {
+data class Card(
+    val id: Int,
+    val metric: MetricId,
+    val day: LocalDate,
+    val time: LocalTime? = null,
+    val timeSuggested: Boolean = true,
+) {
     val cell: Cell get() = Cell(metric, day)
 }
 
@@ -81,6 +90,8 @@ class AddRecordsViewModel(
 
     fun today(): LocalDate = LocalDate.now(clock)
 
+    private fun now(): LocalTime = LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
+
     fun setQuery(query: String) = _query.update { query }
 
     fun toggleExpanded(category: Category) = _expanded.update { if (category in it) it - category else it + category }
@@ -96,13 +107,25 @@ class AddRecordsViewModel(
     /** The week table's × or long-press on [cell]: removes every card there, with what they held. */
     fun removeCell(cell: Cell) = dropAll { it.cell == cell }
 
-    private fun add(cell: Cell) = _cards.update { it + Card(nextId++, cell.metric, cell.day) }
+    private fun add(cell: Cell) = _cards.update { it + Card(nextId++, cell.metric, cell.day, suggestedTime(cell.day, today(), now())) }
 
-    /** A card's day, picked in its strip; its time stays. The week table's counts follow ([count]). */
-    fun setDay(id: Int, day: LocalDate) = _cards.update { cards -> cards.map { if (it.id == id) it.copy(day = day) else it } }
+    /**
+     * A card's day, picked in its strip; a time the user set stays, a suggested one follows the day.
+     * The week table's counts follow ([count]).
+     */
+    fun setDay(id: Int, day: LocalDate) = _cards.update { cards ->
+        cards.map { card ->
+            when {
+                card.id != id -> card
+                card.timeSuggested -> card.copy(day = day, time = suggestedTime(day, today(), now()))
+                else -> card.copy(day = day)
+            }
+        }
+    }
 
-    /** A card's time of day, or null for none (the entry is then saved untimed). */
-    fun setTime(id: Int, time: LocalTime?) = _cards.update { cards -> cards.map { if (it.id == id) it.copy(time = time) else it } }
+    /** A card's time of day, or null for none (the entry is then saved untimed); from now on its own. */
+    fun setTime(id: Int, time: LocalTime?) =
+        _cards.update { cards -> cards.map { if (it.id == id) it.copy(time = time, timeSuggested = false) else it } }
 
     /**
      * Opened from a metric's detail (Fold open, board O): that metric is added on today (another

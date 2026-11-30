@@ -19,6 +19,7 @@ import com.laul.lauwell.core.entry.EntryFields
 import com.laul.lauwell.core.entry.PreviousValue
 import com.laul.lauwell.core.entry.entryDayTime
 import com.laul.lauwell.core.entry.isComplete
+import com.laul.lauwell.core.entry.suggestedTime
 import com.laul.lauwell.core.record.Measurement
 import com.laul.lauwell.core.ui.components.CategoryLine
 import com.laul.lauwell.core.ui.components.DateTimeRow
@@ -84,7 +85,7 @@ private fun EntryForm(
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     var values by remember { mutableStateOf(original?.values.orEmpty()) }
-    val (originalDay, originalTime) = remember { original?.let { entryDayTime(it, ZoneId.systemDefault()) } ?: (today to now) }
+    val (originalDay, originalTime) = remember { original?.let { entryDayTime(it, ZoneId.systemDefault()) } ?: (today to suggestedTime(today, today, now)) }
     var day by remember { mutableStateOf(originalDay) }
     var time by remember { mutableStateOf(originalTime) }
     // A new entry's time is the current one until the user sets or clears it.
@@ -101,7 +102,7 @@ private fun EntryForm(
         day = day,
         onDayChange = {
             day = it
-            if (timeSuggested) time = now.takeIf { _ -> it == today }
+            if (timeSuggested) time = suggestedTime(it, today, now)
         },
         time = time,
         onTimeChange = {
