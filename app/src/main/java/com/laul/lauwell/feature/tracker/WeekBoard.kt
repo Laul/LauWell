@@ -100,7 +100,7 @@ internal fun WeekBoardScreen(
     onOpenMetric: (MetricId) -> Unit,
     onOpenSettings: () -> Unit,
     add: AddRecordsViewModel? = null,
-    onShowDay: (LocalDate) -> Unit = {},
+    onShowDay: (LocalDate) -> Unit,
     onCloseAdd: () -> Unit = {},
     onSavedAdd: () -> Unit = onCloseAdd,
 ) {
