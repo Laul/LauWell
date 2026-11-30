@@ -5,6 +5,7 @@ import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.HeartRate
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
+import com.laul.lauwell.core.catalog.metrics.SymptomMetrics
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.feature.tracker.trackerGroups
 import org.junit.Assert.assertEquals
@@ -19,7 +20,7 @@ class AddRecordsTest {
     @Test
     fun `only metrics that can be logged are offered`() {
         // Sensor-only metrics have no template; heart rate and blood pressure have one, though Health Connect reads them too.
-        assertEquals(listOf(HeartRate, BloodPressure, Mood, Fatigue), offered)
+        assertEquals(listOf(HeartRate, BloodPressure, Mood) + SymptomMetrics.all, offered)
     }
 
     @Test
@@ -28,7 +29,7 @@ class AddRecordsTest {
             listOf(
                 CategoryGroup(Category.Vitals, listOf(HeartRate, BloodPressure)),
                 CategoryGroup(Category.Lifestyle, listOf(Mood)),
-                CategoryGroup(Category.Symptoms, listOf(Fatigue)),
+                CategoryGroup(Category.Symptoms, SymptomMetrics.all),
             ),
             categoryGroups(offered),
         )
