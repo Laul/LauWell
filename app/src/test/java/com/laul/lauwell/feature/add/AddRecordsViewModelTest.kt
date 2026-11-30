@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.catalog.EverythingOnToggleRepository
 import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.core.catalog.metrics.ActivityMetrics.Steps
+import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.core.common.AppResult
@@ -47,12 +48,26 @@ class AddRecordsViewModelTest {
     }
 
     @Test
-    fun `removing a cell drops what its cards held`() {
+    fun `plus on a cell always adds another card, removing the cell drops them all with their values`() {
         val cell = Cell(Mood.id, today.minusDays(2))
-        viewModel.toggle(cell)
-        viewModel.setValues(cards().single().id, mapOf("value" to 4.0))
-        viewModel.toggle(cell)
+        val other = Cell(Mood.id, today)
+        viewModel.addCard(cell)
+        viewModel.addCard(cell)
+        viewModel.addCard(other)
+        assertEquals(2, count(cards(), cell))
+        viewModel.setValues(cards().first().id, mapOf("value" to 4.0))
+        viewModel.removeCell(cell)
+        assertEquals(listOf(other), cards().map { it.cell })
         assertEquals(emptyMap<Int, Map<String, Double>>(), viewModel.values.value)
+    }
+
+    @Test
+    fun `the table's counts follow a card's day`() {
+        val thu = Cell(BloodPressure.id, today.minusDays(1))
+        repeat(2) { viewModel.addCard(thu) }
+        viewModel.setDay(cards().first().id, today.minusDays(2))
+        assertEquals(1, count(cards(), thu))
+        assertEquals(1, count(cards(), Cell(BloodPressure.id, today.minusDays(2))))
     }
 
     @Test
@@ -94,9 +109,9 @@ class AddRecordsViewModelTest {
 
     @Test
     fun `save keeps the filled cards only, each on its day, at its time or untimed`() {
-        viewModel.toggle(Cell(Mood.id, today))
-        viewModel.toggle(Cell(Fatigue.id, today.minusDays(3)))
-        viewModel.toggle(Cell(Fatigue.id, today))
+        viewModel.addCard(Cell(Mood.id, today))
+        viewModel.addCard(Cell(Fatigue.id, today.minusDays(3)))
+        viewModel.addCard(Cell(Fatigue.id, today))
         val (mood, pastFatigue) = cards()
         viewModel.setValues(mood.id, mapOf("value" to 4.0))
         viewModel.setTime(mood.id, LocalTime.of(7, 40))

@@ -188,14 +188,19 @@ private fun EnterStep(viewModel: AddRecordsViewModel, onBack: () -> Unit, onSave
     }
 }
 
-/** One card per [cards], in the order given. */
+/** One card per [cards], in the order given; [onDayPicked] hears a day picked in a card's strip (the Fold's table follows). */
 @Composable
-internal fun EntryCards(cards: List<Card>, values: Map<Int, Map<String, Double>>, viewModel: AddRecordsViewModel) {
+internal fun EntryCards(
+    cards: List<Card>,
+    values: Map<Int, Map<String, Double>>,
+    viewModel: AddRecordsViewModel,
+    onDayPicked: (LocalDate) -> Unit = {},
+) {
     val today = viewModel.today()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         cards.forEach { card ->
             val metric = MetricRegistry[card.metric] ?: return@forEach
-            key(card.id) { EntryCard(card, metric, values[card.id].orEmpty(), viewModel, today) }
+            key(card.id) { EntryCard(card, metric, values[card.id].orEmpty(), viewModel, today, onDayPicked) }
         }
     }
 }
@@ -221,7 +226,14 @@ internal fun SaveButton(count: Int, viewModel: AddRecordsViewModel, onSaved: () 
  * first and large, then when it was taken ([DateTimeRow]: the card's day, and its time if one is set).
  */
 @Composable
-internal fun EntryCard(card: Card, metric: MetricDefinition, values: Map<String, Double>, viewModel: AddRecordsViewModel, today: LocalDate) {
+internal fun EntryCard(
+    card: Card,
+    metric: MetricDefinition,
+    values: Map<String, Double>,
+    viewModel: AddRecordsViewModel,
+    today: LocalDate,
+    onDayPicked: (LocalDate) -> Unit = {},
+) {
     val colors = LauWellTheme.colors
     val previous by remember(metric.id) { viewModel.previous(metric) }.collectAsStateWithLifecycle(null)
     Panel(contentPadding = PaddingValues(LauWellTheme.spacing.panel)) {
@@ -245,7 +257,10 @@ internal fun EntryCard(card: Card, metric: MetricDefinition, values: Map<String,
         EntryFields(metric, values, onValuesChange = { viewModel.setValues(card.id, it) }, previous = previous)
         DateTimeRow(
             day = card.day,
-            onDayChange = { viewModel.setDay(card.id, it) },
+            onDayChange = {
+                viewModel.setDay(card.id, it)
+                onDayPicked(it)
+            },
             time = card.time,
             onTimeChange = { viewModel.setTime(card.id, it) },
             category = metric.category,

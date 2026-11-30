@@ -26,7 +26,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** A square of the open Fold's week table (board N): a metric on a day. */
+/** A square of the open Fold's week table (boards N, I): a metric on a day; it counts the cards there. */
 data class Cell(val metric: MetricId, val day: LocalDate)
 
 /**
@@ -90,17 +90,15 @@ class AddRecordsViewModel(
         if (_cards.value.any { it.metric == id }) dropAll { it.metric == id } else add(Cell(id, today()))
     }
 
-    /**
-     * The week table's tap on [cell]: adds a card there, or removes that cell's cards with what they
-     * held. (Until the table's own row: '+' always adds another card, × removes.)
-     */
-    fun toggle(cell: Cell) {
-        if (_cards.value.any { it.cell == cell }) dropAll { it.cell == cell } else add(cell)
-    }
+    /** The week table's "+" on [cell] (board I): always another card, on that day (3 blood pressures a day). */
+    fun addCard(cell: Cell) = add(cell)
+
+    /** The week table's × or long-press on [cell]: removes every card there, with what they held. */
+    fun removeCell(cell: Cell) = dropAll { it.cell == cell }
 
     private fun add(cell: Cell) = _cards.update { it + Card(nextId++, cell.metric, cell.day) }
 
-    /** A card's day, picked in its strip; its time stays. */
+    /** A card's day, picked in its strip; its time stays. The week table's counts follow ([count]). */
     fun setDay(id: Int, day: LocalDate) = _cards.update { cards -> cards.map { if (it.id == id) it.copy(day = day) else it } }
 
     /** A card's time of day, or null for none (the entry is then saved untimed). */
@@ -171,6 +169,9 @@ class AddRecordsViewModel(
         return AppResult.Success(toSave.size)
     }
 }
+
+/** How many of [cards] are on [cell]: the count in the week table's cell (board I). */
+internal fun count(cards: List<Card>, cell: Cell): Int = cards.count { it.cell == cell }
 
 /** A card ready to save: the card, its metric and its values. */
 internal data class FilledCard(val card: Card, val metric: MetricDefinition, val values: Map<String, Double>)

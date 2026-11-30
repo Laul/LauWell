@@ -19,4 +19,13 @@ class WeekLabelTest {
         assertEquals(LocalDate.of(2026, 10, 16), dates.last())
         assertEquals(7, dates.size)
     }
+
+    @Test
+    fun `a far day lands in the middle of the 7 days, never past today`() {
+        val today = LocalDate.of(2026, 11, 29)
+        // Thu 12 Nov: 9 – 15 Nov, the label following the range.
+        assertEquals(LocalDate.of(2026, 11, 15), centeredEnd(LocalDate.of(2026, 11, 12), today))
+        assertEquals("9 – 15 Nov", weekLabel(centeredEnd(LocalDate.of(2026, 11, 12), today)))
+        assertEquals(today, centeredEnd(today.minusDays(1), today))
+    }
 }
