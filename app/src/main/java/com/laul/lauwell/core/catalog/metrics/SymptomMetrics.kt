@@ -41,13 +41,10 @@ object SymptomMetrics {
      */
     val Pain = symptom(MetricId("pain"), "Pain", SubCategory.SymptomsPain, R.drawable.ic_personal_injury)
 
-    /**
-     * Headache or migraine, rated 0–10 at a time. The data map makes it an Event (onset, duration);
-     * until Event storage and its form exist, each entry is a rating (Notion: Event template row).
-     */
+    /** Headache or migraine, rated 0–10 at a time; no onset or duration (decided 2026-11-29: not needed). */
     val Headache = symptom(MetricId("headache"), "Headache / migraine", SubCategory.SymptomsPain, R.drawable.ic_neurology, aliases = listOf("migraine"))
 
-    /** Heart palpitations, rated 0–10 at a time; an Event in the data map, as [Headache]. */
+    /** Heart palpitations, rated 0–10 at a time, as [Headache]. */
     val Palpitations = symptom(
         MetricId("heart_palpitations"), "Heart palpitations", SubCategory.SymptomsCardiovascular, R.drawable.ic_cardiology,
         aliases = listOf("racing heart", "skipped beat"),

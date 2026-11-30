@@ -42,15 +42,11 @@ class CatalogMatchesDocsTest {
             row!!
             assertEquals("${metric.id} category", row.getValue("Category"), metric.category.label)
             assertEquals("${metric.id} sub-category", row.getValue("Sub-category"), metric.subCategory.label)
-            // Events in the data map, stored as 0–10 ratings until Event storage exists (Notion: Event template row).
-            val shape = if (metric.id.value in RatedUntilEventStorage) StorageShape.Event else metric.shape
-            assertEquals("${metric.id} shape", row.getValue("Shape"), shape.label)
+            assertEquals("${metric.id} shape", row.getValue("Shape"), metric.shape.label)
             assertEquals("${metric.id} screens", row.list("Nav. Screens"), metric.screens.map { it.name }.toSet())
             assertEquals("${metric.id} sources", row.list("Data Sources"), metric.sources.map { it.name }.toSet())
         }
     }
-
-    private val RatedUntilEventStorage = setOf("headache", "heart_palpitations")
 
     /** A list column, written by the generator as "A, B". */
     private fun Map<String, String>.list(column: String): Set<String> =
