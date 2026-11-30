@@ -17,20 +17,27 @@ import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.di.appViewModel
 import com.laul.lauwell.core.entry.EntryFields
 import com.laul.lauwell.core.entry.PreviousValue
+import com.laul.lauwell.core.entry.entryDayTime
 import com.laul.lauwell.core.entry.isComplete
 import com.laul.lauwell.core.record.Measurement
 import com.laul.lauwell.core.ui.components.CategoryLine
+import com.laul.lauwell.core.ui.components.DateTimeRow
 import com.laul.lauwell.core.ui.components.FilledButton
 import com.laul.lauwell.core.ui.components.LauWellBottomSheet
 import com.laul.lauwell.core.ui.components.QuietButton
+import com.laul.lauwell.core.ui.components.StripDaysBack
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * The quick-log sheet, for a metric already known (a Today chip, Log on its detail screen): category
- * line, title, the metric's inputs from the form engine, Save. No time field and no note, as on Add
- * records (design board K): the entry is taken at Save. Opens for [metric], closes when it becomes
- * null. A new entry starts empty; with an [entry] the sheet edits it, prefilled, and adds Delete.
+ * line, title, the metric's inputs from the form engine, then the date + time row (boards H, I) and
+ * Save. A new entry starts empty, on today with no time (saved untimed unless one is picked); with an
+ * [entry] the sheet edits it, prefilled with its values, day and time, and adds Delete. No note.
+ * Opens for [metric], closes when it becomes null.
  */
 @Composable
 fun LogEntrySheet(metric: MetricDefinition?, onDismiss: () -> Unit, entry: Measurement? = null) {
@@ -53,7 +60,8 @@ fun LogEntrySheet(metric: MetricDefinition?, onDismiss: () -> Unit, entry: Measu
                 metric = current,
                 original = original,
                 previous = previous,
-                onSave = { values -> closeOnSuccess(viewModel.save(current, values, original)) },
+                today = viewModel.today(),
+                onSave = { values, day, time -> closeOnSuccess(viewModel.save(current, values, day, time, original)) },
                 onDelete = original?.let { { closeOnSuccess(viewModel.delete(it)) } },
             )
         }
@@ -65,12 +73,16 @@ private fun EntryForm(
     metric: MetricDefinition,
     original: Measurement?,
     previous: PreviousValue?,
-    onSave: (Map<String, Double>) -> AppResult<Unit>,
+    today: LocalDate,
+    onSave: (Map<String, Double>, LocalDate, LocalTime?) -> AppResult<Unit>,
     onDelete: (() -> AppResult<Unit>)?,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     var values by remember { mutableStateOf(original?.values.orEmpty()) }
+    val (originalDay, originalTime) = remember { original?.let { entryDayTime(it, ZoneId.systemDefault()) } ?: (today to null) }
+    var day by remember { mutableStateOf(originalDay) }
+    var time by remember { mutableStateOf(originalTime) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -79,11 +91,21 @@ private fun EntryForm(
         BasicText(metric.label, style = type.headline.copy(color = colors.ink))
     }
     EntryFields(metric, values, onValuesChange = { values = it }, previous = previous)
+    DateTimeRow(
+        day = day,
+        onDayChange = { day = it },
+        time = time,
+        onTimeChange = { time = it },
+        category = metric.category,
+        today = today,
+        // An older entry being edited stays reachable in the strip.
+        firstDay = minOf(today.minusDays(StripDaysBack), originalDay),
+    )
     error?.let { BasicText(it, style = type.caption.copy(color = colors.ink2)) }
     Column {
         FilledButton(
             text = "Save",
-            onClick = { error = (onSave(values) as? AppResult.Error)?.message },
+            onClick = { error = (onSave(values, day, time) as? AppResult.Error)?.message },
             enabled = isComplete(metric, values),
         )
         // Deleting asks once more, in place: a second dialog over the sheet would be one too many.

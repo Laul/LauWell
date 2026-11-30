@@ -50,14 +50,14 @@ class EntryTest {
     }
 
     @Test
-    fun `editing keeps the id, time, links, note and creation time, and stamps the edit`() {
+    fun `editing keeps the id, links, note and creation time, takes the time given, and stamps the edit`() {
         val earlier = ZonedDateTime.of(2026, 11, 16, 21, 0, 0, 0, zone)
         val first = entryRecord(RecordId("m1"), Mood, mapOf("value" to 2.0), earlier, Clock.fixed(earlier.toInstant(), zone))
             .copy(links = listOf(RecordLink(RecordId("enc"), LinkRelation.RecordedDuring)), note = "after a walk")
         val edited = entryRecord(first.id, Mood, mapOf("value" to 4.0), now, clock, original = first)
 
         assertEquals(first.id, edited.id)
-        assertEquals(first.time, edited.time)
+        assertEquals(now.toInstant(), edited.time)
         assertEquals(first.links, edited.links)
         assertEquals("after a walk", edited.note)
         assertEquals(first.provenance.recordedAt, edited.provenance.recordedAt)
@@ -76,13 +76,26 @@ class EntryTest {
     }
 
     @Test
-    fun `an untimed entry says so, and an edit keeps it as it was`() {
+    fun `an untimed entry says so`() {
         val at = entryTime(LocalDate.of(2026, 11, 25), null, zone)
         val first = entryRecord(RecordId("m1"), Mood, mapOf("value" to 2.0), at.at, clock, timeSet = at.timeSet)
         assertFalse(first.timeSet)
         assertEquals(at.at.toInstant(), first.time)
-        assertFalse(entryRecord(first.id, Mood, mapOf("value" to 4.0), now, clock, original = first).timeSet)
+        assertEquals(LocalDate.of(2026, 11, 25) to null, entryDayTime(first, zone))
         assertTrue(entryRecord(RecordId("m2"), Mood, mapOf("value" to 4.0), now, clock).timeSet)
+    }
+
+    @Test
+    fun `an edit keeps its exact time while its row reads the same, and moves when it changes`() {
+        // 8:13 PM in Vancouver, read back in Montreal: the row shows its own offset's day and time.
+        val vancouver = ZonedDateTime.of(2026, 11, 20, 20, 13, 0, 0, ZoneId.of("America/Vancouver"))
+        val first = entryRecord(RecordId("m1"), Mood, mapOf("value" to 2.0), vancouver, clock)
+        val (day, time) = entryDayTime(first, zone)
+        assertEquals(LocalDate.of(2026, 11, 20) to LocalTime.of(20, 13), day to time)
+        assertEquals(EntryTime(vancouver.withZoneSameInstant(vancouver.offset), true), editedEntryTime(first, day, time, zone))
+        // Moved to the day before, no time: the start of that day, here, untimed.
+        assertEquals(entryTime(day.minusDays(1), null, zone), editedEntryTime(first, day.minusDays(1), null, zone))
+        assertEquals(entryTime(day, LocalTime.of(20, 15), zone), editedEntryTime(first, day, LocalTime.of(20, 15), zone))
     }
 
     @Test

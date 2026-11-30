@@ -39,9 +39,31 @@ fun entryTime(day: LocalDate, time: LocalTime?, zone: ZoneId): EntryTime =
     else EntryTime(day.atStartOfDay(zone), timeSet = false)
 
 /**
+ * An entry's day and time of day as the date + time row shows them, in the offset it was taken in
+ * ([zone] for an entry without one); no time when it is untimed.
+ */
+fun entryDayTime(entry: Measurement, zone: ZoneId): Pair<LocalDate, LocalTime?> {
+    val at = entry.time.atZone(entry.zoneOffset ?: zone)
+    return at.toLocalDate() to at.toLocalTime().takeIf { entry.timeSet }
+}
+
+/**
+ * When an edited [original] is taken, from its row's [day] and [time]: exactly as it was while they
+ * still read the same (8:13 stays 8:13 though the drums step by 5 minutes, in its own offset); else
+ * [entryTime] in [zone].
+ */
+fun editedEntryTime(original: Measurement, day: LocalDate, time: LocalTime?, zone: ZoneId): EntryTime =
+    if (entryDayTime(original, zone) == (day to time)) {
+        EntryTime(original.time.atZone(original.zoneOffset ?: zone), original.timeSet)
+    } else {
+        entryTime(day, time, zone)
+    }
+
+/**
  * The record a complete card becomes, taken [at]: logged by hand, in the offset where it was taken, so
  * it lands on the right local day; [timeSet] false when the user gave no time of day ([entryTime]).
- * Editing an [original] keeps its id, time, links, note and creation time, and stamps the edit.
+ * Editing an [original] keeps its links, note and creation time, and stamps the edit; its time is
+ * [at] (the sheet's row, [editedEntryTime]).
  */
 fun entryRecord(
     id: RecordId,
@@ -63,14 +85,14 @@ fun entryRecord(
     return Measurement(
         id = id,
         metric = metric.id,
-        time = original?.time ?: at.toInstant(),
-        zoneOffset = original?.zoneOffset ?: at.offset,
+        time = at.toInstant(),
+        zoneOffset = at.offset,
         values = values,
         provenance = original?.provenance?.copy(editedAt = now)
             ?: Provenance(Source.Manual, recordingMethod = RecordingMethod.Manual, recordedAt = now),
         links = original?.links.orEmpty(),
         note = original?.note,
-        timeSet = original?.timeSet ?: timeSet,
+        timeSet = timeSet,
     )
 }
 
