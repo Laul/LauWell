@@ -59,7 +59,7 @@ class SourceLineTest {
     fun `the line reads Health Connect, the sources, then the sync time`() {
         val synced = Instant.parse("2026-10-21T19:14:00Z")
         val line = sourceLine(setOf(DataOrigin(garmin, watch("Garmin", "Forerunner 265"))), synced, ZoneOffset.ofHours(2))
-        assertEquals("Health Connect · Garmin Forerunner 265 · synced 21:14", line)
+        assertEquals("Health Connect · Garmin Forerunner 265 · synced 9:14 PM", line)
         assertEquals("Health Connect · not synced yet", sourceLine(emptySet(), null, ZoneOffset.UTC))
     }
 

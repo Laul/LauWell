@@ -15,13 +15,13 @@ class EntrySyncDetailTest {
 
     @Test
     fun `everything sent reads all synced, with the time`() {
-        assertEquals("All synced · 09:12", entrySyncDetail(EntrySyncStatus(0, 0, today), clock))
+        assertEquals("All synced · 9:12 AM", entrySyncDetail(EntrySyncStatus(0, 0, today), clock))
     }
 
     @Test
     fun `waiting and refused changes come first, then the last sync`() {
         assertEquals(
-            "2 entries waiting to sync · 1 entry couldn't be synced · last synced 09:12",
+            "2 entries waiting to sync · 1 entry couldn't be synced · last synced 9:12 AM",
             entrySyncDetail(EntrySyncStatus(waiting = 2, refused = 1, syncedAt = today), clock),
         )
         assertEquals(
@@ -42,7 +42,7 @@ class EntrySyncDetailTest {
         assertEquals("Syncing…", entrySyncDetail(EntrySyncStatus(2, 0, today), clock, SyncActivity.Running))
         assertEquals("Syncing…", entrySyncDetail(null, clock, SyncActivity.Running))
         assertEquals(
-            "Sync pending · 1 entry waiting to sync · last synced 09:12",
+            "Sync pending · 1 entry waiting to sync · last synced 9:12 AM",
             entrySyncDetail(EntrySyncStatus(1, 0, today), clock, SyncActivity.Queued),
         )
     }

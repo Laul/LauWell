@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Category
+import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.LocalDate
 import java.time.LocalTime
@@ -179,7 +180,7 @@ internal fun stepMinute(time: LocalTime, steps: Int): LocalTime =
     time.withMinute(Math.floorMod(time.minute / MinuteStep + steps, 60 / MinuteStep) * MinuteStep)
 
 /** "7:40 AM". */
-internal fun timeText(time: LocalTime): String = "${hourText(time)}:${twoDigits(time.minute)} ${meridiemText(time)}"
+internal fun timeText(time: LocalTime): String = clockTime(time)
 
 @Composable
 private fun DayStrip(

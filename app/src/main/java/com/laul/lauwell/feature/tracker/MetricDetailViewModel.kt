@@ -3,6 +3,7 @@ package com.laul.lauwell.feature.tracker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.laul.lauwell.core.catalog.MetricDefinition
+import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.healthconnect.HealthConnectAvailability
 import com.laul.lauwell.core.healthconnect.HealthDataSource
 import com.laul.lauwell.core.healthconnect.HealthSync
@@ -301,13 +302,13 @@ internal fun entryValue(entry: Measurement, metric: MetricDefinition): String {
 }
 
 /**
- * "Today · 21:00", "Yesterday · 08:15", "Mon 20 Oct · 21:00": when [entry] was taken, in its own offset;
+ * "Today · 9:00 PM", "Yesterday · 8:15 AM", "Mon 20 Oct · 9:00 PM": when [entry] was taken, in its own offset;
  * the day alone ("Mon 20 Oct") when it has no time of day.
  */
 internal fun entryWhen(entry: Measurement, clock: Clock): String {
     val at = entry.time.atZone(entry.zoneOffset ?: clock.zone)
     val day = dayLabel(at.toLocalDate(), LocalDate.now(clock))
-    return if (entry.timeSet) "$day · ${at.format(EntryTime)}" else day
+    return if (entry.timeSet) "$day · ${clockTime(at)}" else day
 }
 
 /** "Today", "Yesterday", or "Tue 20 Oct". */
@@ -316,8 +317,6 @@ internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
     today.minusDays(1) -> "Yesterday"
     else -> day.format(DayFormat)
 }
-
-private val EntryTime = DateTimeFormatter.ofPattern("HH:mm")
 
 // English names: the line around them is English (as in DayList).
 private val DayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)

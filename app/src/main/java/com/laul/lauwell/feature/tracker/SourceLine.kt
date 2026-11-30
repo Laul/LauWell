@@ -1,23 +1,23 @@
 package com.laul.lauwell.feature.tracker
 
+import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.record.DataOrigin
 import com.laul.lauwell.core.record.DeviceType
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-// The detail screen's source line (design: "Health Connect · Pixel Watch · synced 09:12"): where the
+// The detail screen's source line (design: "Health Connect · Pixel Watch · synced 9:12 AM"): where the
 // shown day's records come from, named by device when Health Connect knows it, else by app.
 
 /**
- * "Health Connect · Garmin Forerunner 265 · synced 21:14"; "not synced yet" before the first sync.
+ * "Health Connect · Garmin Forerunner 265 · synced 9:14 PM"; "not synced yet" before the first sync.
  * With [yours] (the day has one of your entries too), "you" follows the devices.
  */
 internal fun sourceLine(origins: Set<DataOrigin>, syncedAt: Instant?, zone: ZoneId, yours: Boolean = false): String = buildList {
     add("Health Connect")
     addAll(sourceNames(origins))
     if (yours) add("you")
-    add(syncedAt?.let { "synced ${TimeFormat.format(it.atZone(zone))}" } ?: "not synced yet")
+    add(syncedAt?.let { "synced ${clockTime(it.atZone(zone))}" } ?: "not synced yet")
 }.joinToString(" · ")
 
 /**
@@ -56,4 +56,3 @@ internal fun appName(appPackage: String): String = when (appPackage) {
     else -> appPackage
 }
 
-private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")

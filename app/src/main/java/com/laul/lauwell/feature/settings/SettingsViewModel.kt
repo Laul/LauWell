@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.laul.lauwell.core.auth.AuthRepository
 import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.ToggleRepository
+import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.healthconnect.HealthConnectAvailability
 import com.laul.lauwell.core.healthconnect.HealthDataSource
 import com.laul.lauwell.core.healthconnect.SummaryStore
@@ -173,15 +174,14 @@ private fun entryStatusLine(status: EntrySyncStatus, clock: Clock): String {
 
 private fun entries(count: Int) = if (count == 1) "1 entry" else "$count entries"
 
-/** "09:12" today, "23 Oct" on an earlier day. */
+/** "9:12 AM" today, "23 Oct" on an earlier day. */
 private fun syncedLabel(at: Instant, clock: Clock): String {
     val synced = at.atZone(clock.zone)
-    val format = if (synced.toLocalDate() == ZonedDateTime.now(clock).toLocalDate()) TimeFormat else DayFormat
-    return synced.format(format)
+    return if (synced.toLocalDate() == ZonedDateTime.now(clock).toLocalDate()) clockTime(synced) else synced.format(DayFormat)
 }
 
 /**
- * The Health Connect row's detail line: "Connected · 5 metrics · synced 09:12" (an earlier day reads
+ * The Health Connect row's detail line: "Connected · 5 metrics · synced 9:12 AM" (an earlier day reads
  * "synced 23 Oct"), "Not connected", or why it can't be used.
  */
 internal fun healthConnectDetail(status: HealthConnectStatus?, lastSyncedAt: Instant?, clock: Clock): String =
@@ -198,6 +198,5 @@ internal fun healthConnectDetail(status: HealthConnectStatus?, lastSyncedAt: Ins
         }
     }
 
-private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 // English month names: the line around them is English (as in DayList).
 private val DayFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
