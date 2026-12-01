@@ -202,7 +202,7 @@ pattern; each feature's task settles its own.
 
 | Table | Act (data map row) | Named links (FK) | Own columns |
 |---|---|---|---|
-| `medication_course` | Medication Course (Interval) | medication_id → medication, prescription_id → record (optional) | dose_amount, dose_unit, times_per_day, schedule (local times), end_reason |
+| `medication_course` | Medication Course (Interval) | medication_id → medication, prescription_id → record (optional) | dose_amount (optional: comes from the prescription when there is one, asked in the add flow, may stay empty), dose_unit, additional_instruction (optional text, e.g. "with food"), times_per_day, schedule (local times), end_reason |
 | `dose_taken` | Medication Dose Taken or Skipped (Event) | course_id → record, medication_id → medication | taken_or_skipped, amount, unit, end_reason (why a dose was skipped) |
 | `dispense` | Medication Dispense (Event) | supplier_id → supplier | total_cost |
 | `dispense_item` | one drug in a dispense | dispense_id → record, medication_id → medication | quantity, unit |
