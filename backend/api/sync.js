@@ -5,6 +5,8 @@
 // { quantity_key: value } and its links as [{ to_id, relation }]:
 //   push { changes: [record…] }   → { accepted: [id…], rejected: [{ id, reason }…] }
 //   pull { after, limit? }        → { records: [record + change_seq…], next, more }
+// time_set false: the user gave a day but no time; time_utc is 00:00 of that day. Optional on push (true when
+// absent: a client from before migration 0002 always had a real time).
 //
 // Latest edit wins: a change applies when its last moment (recorded, edited or deleted) is at least the stored
 // one's, so a resent change applies again and an older one is accepted but dropped. A deletion is final: a later
@@ -27,6 +29,7 @@ const FIELDS = {
   metric_id: isText,
   shape: isText,
   time_utc: isInt,
+  time_set: isOptional((v) => typeof v === 'boolean'),
   end_time_utc: isOptional(isInt),
   zone_offset_s: isOptional(isInt),
   source: isText,
@@ -61,11 +64,11 @@ const toTime = (n) => `to_timestamp($${n}::float8 / 1000)`;
 
 const UPSERT = `
   INSERT INTO record AS r (id, metric_id, shape, time_utc, end_time_utc, zone_offset_s, source, recorded_at,
-                           edited_at, deleted_at, note, schema_version)
+                           edited_at, deleted_at, note, schema_version, time_set)
   VALUES ($1, $2, $3, ${toTime(4)}, ${toTime(5)}, $6, $7, ${toTime(8)},
-          ${toTime(9)}, ${toTime(10)}, $11, $12)
+          ${toTime(9)}, ${toTime(10)}, $11, $12, $13)
   ON CONFLICT (id) DO UPDATE SET
-    metric_id = excluded.metric_id, shape = excluded.shape, time_utc = excluded.time_utc,
+    metric_id = excluded.metric_id, shape = excluded.shape, time_utc = excluded.time_utc, time_set = excluded.time_set,
     end_time_utc = excluded.end_time_utc, zone_offset_s = excluded.zone_offset_s, source = excluded.source,
     recorded_at = excluded.recorded_at, edited_at = excluded.edited_at,
     deleted_at = coalesce(r.deleted_at, excluded.deleted_at), note = excluded.note,
@@ -78,7 +81,7 @@ const UPSERT = `
 async function apply(tx, c) {
   const { rows } = await tx.query(UPSERT, [
     c.id, c.metric_id, c.shape, c.time_utc, c.end_time_utc ?? null, c.zone_offset_s ?? null, c.source,
-    c.recorded_at, c.edited_at ?? null, c.deleted_at ?? null, c.note ?? null, c.schema_version,
+    c.recorded_at, c.edited_at ?? null, c.deleted_at ?? null, c.note ?? null, c.schema_version, c.time_set ?? true,
   ]);
   if (rows.length === 0) return false;
   await tx.query('DELETE FROM record_value WHERE record_id = $1', [c.id]);
@@ -123,7 +126,7 @@ export async function push(tx, body) {
 const ms = (column) => `(extract(epoch FROM ${column}) * 1000)::bigint AS ${column}`;
 
 const PULL = `
-  SELECT id, metric_id, shape, ${ms('time_utc')}, ${ms('end_time_utc')}, zone_offset_s, source, ${ms('recorded_at')},
+  SELECT id, metric_id, shape, ${ms('time_utc')}, time_set, ${ms('end_time_utc')}, zone_offset_s, source, ${ms('recorded_at')},
          ${ms('edited_at')}, ${ms('deleted_at')}, note, schema_version, change_seq
   FROM record WHERE change_seq > $1 ORDER BY change_seq LIMIT $2`;
 

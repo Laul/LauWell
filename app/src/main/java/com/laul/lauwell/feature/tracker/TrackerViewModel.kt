@@ -104,9 +104,19 @@ class TrackerViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Moves the board a week back ([weeks] = -1) or forward (+1), never past today. */
-    fun moveWeek(weeks: Int) {
-        val today = LocalDate.now(clock)
-        val end = weekEnd.value.plusWeeks(weeks.toLong()).coerceAtMost(today)
+    fun moveWeek(weeks: Int) = showUntil(weekEnd.value.plusWeeks(weeks.toLong()))
+
+    /**
+     * Add mode (board I): a card's day picked outside the 7 days shown; the board slides to have
+     * [day] in its middle ([centeredEnd]), any day, not a week at a time.
+     */
+    fun showDay(day: LocalDate) {
+        if (day in weekEnd.value.minusDays(MiniChartDays - 1L)..weekEnd.value) return
+        showUntil(centeredEnd(day, LocalDate.now(clock)))
+    }
+
+    private fun showUntil(last: LocalDate) {
+        val end = last.coerceAtMost(LocalDate.now(clock))
         weekEnd.value = end
         // Days older than the synced window are read from Health Connect once, then kept.
         viewModelScope.launch {
@@ -120,3 +130,6 @@ class TrackerViewModel(
         viewModelScope.launch { displayPreferences.setTrackerView(view) }
     }
 }
+
+/** The end of the 7 days with [day] in their middle (3 days each side), never past [today]. */
+internal fun centeredEnd(day: LocalDate, today: LocalDate): LocalDate = day.plusDays(MiniChartDays / 2L).coerceAtMost(today)

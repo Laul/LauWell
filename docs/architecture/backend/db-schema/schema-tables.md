@@ -3,7 +3,7 @@
 *Drafted with Claude, 2026-11-07, from `schema-er.mmd` (2026-11-01) and the decisions taken since: Postgres on Neon as the
 single source of truth (2026-11-04), our own user key (2026-11-06), and the Shared foundation review (2026-11-07, see
 `../shared-foundation.md`). Status: sections 1 and 3 built (`backend/db/migrations/0001_initial.sql`, on Neon since
-2026-11-11, synced from the phone); the rest is a proposal (Planning: M9). This file is the
+2026-11-11, synced from the phone; `0002_record_time_set.sql` adds `record.time_set`, 2026-11-28); the rest is a proposal (Planning: M9). This file is the
 editable reference: change a table here first, then `schema-er.mmd` and the rendered page.*
 
 How to read the tables:
@@ -100,6 +100,7 @@ with fields of its own adds a **detail table** (section 5), one row per record, 
 | metric_id | text | | `mood`, `medication_dose_taken`, `ostomy_appliance_change` |
 | shape | text | | Measurement, Event, Interval, Standing fact, Document, Derived |
 | time_utc | timestamptz | | when it happened, or started |
+| time_set | boolean | | false when the user gave a day but no time: `time_utc` is then 00:00 of that day (in `zone_offset_s`) and the app shows the date only. Default true (device readings, rows before migration 0002). Decision *Recording time is optional*, 2026-11-28 |
 | end_time_utc | timestamptz | | Interval only, and **optional**: an ongoing course has none |
 | zone_offset_s | int | | |
 | source | text | | manual, device, lab, import |
@@ -201,7 +202,7 @@ pattern; each feature's task settles its own.
 
 | Table | Act (data map row) | Named links (FK) | Own columns |
 |---|---|---|---|
-| `medication_course` | Medication Course (Interval) | medication_id → medication, prescription_id → record (optional) | dose_amount, dose_unit, times_per_day, schedule (local times), end_reason |
+| `medication_course` | Medication Course (Interval) | medication_id → medication, prescription_id → record (optional) | dose_amount (optional: comes from the prescription when there is one, asked in the add flow, may stay empty), dose_unit, additional_instruction (optional text, e.g. "with food"), times_per_day, schedule (local times), end_reason |
 | `dose_taken` | Medication Dose Taken or Skipped (Event) | course_id → record, medication_id → medication | taken_or_skipped, amount, unit, end_reason (why a dose was skipped) |
 | `dispense` | Medication Dispense (Event) | supplier_id → supplier | total_cost |
 | `dispense_item` | one drug in a dispense | dispense_id → record, medication_id → medication | quantity, unit |

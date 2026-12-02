@@ -5,14 +5,13 @@ import com.laul.lauwell.core.catalog.MetricRegistry
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.BloodPressure
 import com.laul.lauwell.core.catalog.metrics.CardiovascularMetrics.HeartRate
 import com.laul.lauwell.core.catalog.metrics.MindMetrics.Mood
+import com.laul.lauwell.core.catalog.metrics.SymptomMetrics
 import com.laul.lauwell.core.catalog.metrics.SymptomMetrics.Fatigue
 import com.laul.lauwell.feature.tracker.trackerGroups
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
 
 class AddRecordsTest {
 
@@ -21,7 +20,7 @@ class AddRecordsTest {
     @Test
     fun `only metrics that can be logged are offered`() {
         // Sensor-only metrics have no template; heart rate and blood pressure have one, though Health Connect reads them too.
-        assertEquals(listOf(HeartRate, BloodPressure, Mood, Fatigue), offered)
+        assertEquals(listOf(HeartRate, BloodPressure, Mood) + SymptomMetrics.all, offered)
     }
 
     @Test
@@ -30,7 +29,7 @@ class AddRecordsTest {
             listOf(
                 CategoryGroup(Category.Vitals, listOf(HeartRate, BloodPressure)),
                 CategoryGroup(Category.Lifestyle, listOf(Mood)),
-                CategoryGroup(Category.Symptoms, listOf(Fatigue)),
+                CategoryGroup(Category.Symptoms, SymptomMetrics.all),
             ),
             categoryGroups(offered),
         )
@@ -64,38 +63,31 @@ class AddRecordsTest {
 
     @Test
     fun `only complete cards are saved, in card order`() {
-        val (fatigue, bp, mood) = listOf(Fatigue, BloodPressure, Mood).map { Cell(it.id, Day) }
+        val (fatigue, bp, mood) = listOf(Fatigue, BloodPressure, Mood).mapIndexed { i, metric -> Card(i, metric.id, Day) }
         val values = mapOf(
-            mood to mapOf("value" to 4.0),
-            bp to mapOf("systolic" to 118.0),
-            fatigue to mapOf("value" to 0.0),
+            mood.id to mapOf("value" to 4.0),
+            bp.id to mapOf("systolic" to 118.0),
+            fatigue.id to mapOf("value" to 0.0),
         )
         assertEquals(listOf(Fatigue, Mood), filled(listOf(fatigue, bp, mood), values).map { it.metric })
     }
 
     @Test
-    fun `the same metric on two days is two cards`() {
-        val today = Cell(Mood.id, Day)
-        val yesterday = Cell(Mood.id, Day.minusDays(1))
-        val values = mapOf(today to mapOf("value" to 4.0), yesterday to mapOf("value" to 2.0))
-        assertEquals(listOf(today, yesterday), filled(listOf(today, yesterday), values).map { it.cell })
+    fun `the same metric twice on one day is two cards`() {
+        val first = Card(0, BloodPressure.id, Day, LocalTime.of(8, 0))
+        val second = Card(1, BloodPressure.id, Day)
+        val bp = mapOf("systolic" to 118.0, "diastolic" to 76.0)
+        val values = mapOf(first.id to bp, second.id to bp)
+        assertEquals(listOf(first, second), filled(listOf(first, second), values).map { it.card })
     }
 
     @Test
     fun `cards run newest day first, then in registry order`() {
-        val cells = listOf(Cell(Mood.id, Day.minusDays(2)), Cell(Mood.id, Day), Cell(Fatigue.id, Day.minusDays(2)), Cell(Fatigue.id, Day))
-        // Mood comes before Fatigue in the registry (mind metrics, then symptoms).
-        assertEquals(
-            listOf(Cell(Mood.id, Day), Cell(Fatigue.id, Day), Cell(Mood.id, Day.minusDays(2)), Cell(Fatigue.id, Day.minusDays(2))),
-            cardOrder(cells),
-        )
-    }
-
-    @Test
-    fun `an entry on today is taken at Save, on another day at the same time of day`() {
-        val now = ZonedDateTime.of(Day, LocalTime.of(14, 32), ZoneId.of("America/Toronto"))
-        assertEquals(now, entryTime(Day, now))
-        assertEquals(ZonedDateTime.of(Day.minusDays(3), LocalTime.of(14, 32), ZoneId.of("America/Toronto")), entryTime(Day.minusDays(3), now))
+        val (oldMood, mood, oldFatigue, fatigue, mood2) = listOf(
+            Mood.id to Day.minusDays(2), Mood.id to Day, Fatigue.id to Day.minusDays(2), Fatigue.id to Day, Mood.id to Day,
+        ).mapIndexed { i, (metric, day) -> Card(i, metric, day) }
+        // Mood comes before Fatigue in the registry (mind metrics, then symptoms); the same metric and day, as added.
+        assertEquals(listOf(mood, mood2, fatigue, oldMood, oldFatigue), cardOrder(listOf(oldMood, mood, oldFatigue, fatigue, mood2)))
     }
 
     @Test
@@ -106,12 +98,6 @@ class AddRecordsTest {
         assertEquals(listOf(Category.Vitals), found.map { it.category })
         assertEquals(listOf(BloodPressure), found.single().metrics)
         assertEquals(emptyList<Any>(), filterGroups(groups, "zzz"))
-    }
-
-    @Test
-    fun `a card's day chip`() {
-        assertEquals("Today", dayChipLabel(Day, Day))
-        assertEquals("Fri 20", dayChipLabel(LocalDate.of(2026, 11, 20), Day))
     }
 
     @Test

@@ -52,7 +52,9 @@ import com.laul.lauwell.feature.tracker.WeekBoardScreen
 import com.laul.lauwell.feature.tracker.WeekSwitcher
 import com.laul.lauwell.feature.tracker.boardWidth
 import com.laul.lauwell.feature.tracker.dayPaneBackground
+import com.laul.lauwell.feature.tracker.weekDates
 import java.time.Clock
+import java.time.LocalDate
 
 /**
  * Add records on the open Fold (board O) when opened from Today's "+" or a metric's detail: the
@@ -77,16 +79,20 @@ fun AddRecordsWideScreen(from: AddFrom, metric: MetricId?, onClose: () -> Unit, 
         onOpenMetric = {},
         onOpenSettings = {},
         add = viewModel,
+        onShowDay = tracker::showDay,
         onCloseAdd = onClose,
         onSavedAdd = onSaved,
     )
 }
 
 /**
- * The week board in add mode (board N). Left: search, the week, and the table, where tapping a
- * cell of a metric you log by hand adds an entry on that day, even when it has one (again: removes it). Right: the Tracker's day pane for the
- * [selected] day (what is already recorded), then one card per added cell, newest day first, and
- * "Save N entries". × ([onClose]) asks first when a card holds a value; once saved, [onSaved].
+ * The week board in add mode (boards N, I). Left: search, the week, and the table, where "+" on a
+ * cell of a metric you log by hand always adds another card on that day; a cell counts its cards, and
+ * its × or a long-press removes them (asking first when one holds a value). Right: the Tracker's day
+ * pane for the [selected] day (what is already recorded), then the cards, newest day first, and
+ * "Save N entries". The table and the cards stay in sync: a day picked in a card's strip moves its
+ * count and selects that day, sliding the table there ([onShowDay]) when it is outside the 7 days
+ * shown. × ([onClose]) asks first when a card holds a value; once saved, [onSaved].
  */
 @Composable
 internal fun AddRecordsBoard(
@@ -95,18 +101,29 @@ internal fun AddRecordsBoard(
     selected: Int,
     onSelect: (Int) -> Unit,
     onMoveWeek: (Int) -> Unit,
+    onShowDay: (LocalDate) -> Unit,
     viewModel: AddRecordsViewModel,
     onClose: () -> Unit,
     onSaved: () -> Unit = onClose,
 ) {
     val colors = LauWellTheme.colors
     val spacing = LauWellTheme.spacing
-    val cells by viewModel.cells.collectAsStateWithLifecycle()
+    val cards by viewModel.cards.collectAsStateWithLifecycle()
     val values by viewModel.values.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     // A leave that would drop entered values waits here until confirmed.
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // A day picked in a card's strip, selected in the table once the table shows it.
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(board?.end, picked) {
+        val day = picked ?: return@LaunchedEffect
+        val index = board?.let { weekDates(it.end).indexOf(day) } ?: -1
+        if (index >= 0) {
+            onSelect(index)
+            picked = null
+        }
+    }
 
     val leave = {
         viewModel.restart()
@@ -157,13 +174,19 @@ internal fun AddRecordsBoard(
                             onSelect = onSelect,
                             onOpenMetric = null,
                             cells = BoardCells(
-                                isAdded = { metric, day -> Cell(metric, day) in cells },
-                                onToggle = { metric, day ->
+                                count = { metric, day -> count(cards, Cell(metric, day)) },
+                                onAdd = { metric, day -> viewModel.addCard(Cell(metric.id, day)) },
+                                onRemove = { metric, day ->
                                     val cell = Cell(metric.id, day)
-                                    if (values[cell].isNullOrEmpty()) viewModel.toggle(cell)
-                                    else confirm = "Removing ${metric.label} clears the value in its card." to { viewModel.drop(cell) }
+                                    val held = cards.any { it.cell == cell && !values[it.id].isNullOrEmpty() }
+                                    if (!held) viewModel.removeCell(cell)
+                                    else confirm = "Removing ${metric.label} on that day clears the values in its cards." to { viewModel.removeCell(cell) }
                                 },
                             ),
+                        )
+                        BasicText(
+                            "Tap + to add a card · tap × or long-press to remove them",
+                            style = LauWellTheme.typography.caption.copy(color = colors.ink2),
                         )
                     }
                 }
@@ -177,26 +200,29 @@ internal fun AddRecordsBoard(
                         verticalArrangement = Arrangement.spacedBy(spacing.md),
                     ) {
                         DaySummary(metrics, board, selected, recordedOnly = true)
-                        SelectedLine(cells.size, onClear = {
+                        SelectedLine(cards.size, onClear = {
                             if (values.isEmpty()) viewModel.clear() else confirm = "Clearing removes every card and its values." to viewModel::clear
                         })
                         error?.let { BasicText(it, style = LauWellTheme.typography.caption.copy(color = colors.ink2)) }
-                        if (cells.isEmpty()) {
+                        if (cards.isEmpty()) {
                             BasicText(
                                 "Tap + in the table to add a metric on that day.",
                                 style = LauWellTheme.typography.body.copy(color = colors.ink2),
                             )
                         } else {
-                            EntryCards(cardOrder(cells), values, viewModel, alwaysShowDay = true)
+                            EntryCards(cardOrder(cards), values, viewModel, onDayPicked = { day ->
+                                picked = day
+                                onShowDay(day)
+                            })
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(LauWellTheme.strokes.hairline).background(colors.panelLine))
                     Box(Modifier.fillMaxWidth().padding(horizontal = DayPanePadding, vertical = spacing.sm)) {
-                        if (cells.isEmpty()) {
+                        if (cards.isEmpty()) {
                             FilledButton("Select one or more cells", onClick = {}, enabled = false)
                         } else {
                             SaveButton(
-                                filled(cells, values).size,
+                                filled(cards, values).size,
                                 viewModel,
                                 onSaved = {
                                     viewModel.restart()

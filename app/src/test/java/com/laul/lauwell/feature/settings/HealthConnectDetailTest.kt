@@ -13,7 +13,7 @@ class HealthConnectDetailTest {
     @Test
     fun `connected reads the metric count and today's sync time`() {
         assertEquals(
-            "Connected · 5 metrics · synced 09:12",
+            "Connected · 5 metrics · synced 9:12 AM",
             healthConnectDetail(HealthConnectStatus.Available(5), Instant.parse("2026-10-24T13:12:00Z"), clock),
         )
     }

@@ -39,6 +39,14 @@ test('migrations apply once', async () => {
   assert.deepEqual(rows.map((r) => r.name), migrationFiles());
 });
 
+test('a record has a time of day unless it says otherwise (time_set)', async () => {
+  const id = randomUUID();
+  await as('alice', (tx) => insertRecord(tx, id));
+  const { rows } = await as('alice', (tx) => tx.query('SELECT time_set FROM record WHERE id = $1', [id]));
+  assert.equal(rows[0].time_set, true);
+  await rejects('alice', 'UPDATE record SET time_set = null WHERE id = $1', [id], /null value/);
+});
+
 test('a first sign-in creates the person, later ones find the same one', async () => {
   const first = await as(null, (tx) => tx.query("SELECT app.begin_request('alice') AS id"));
   const again = await as(null, (tx) => tx.query("SELECT app.begin_request('alice') AS id"));

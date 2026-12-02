@@ -27,6 +27,7 @@ const mood = (fields = {}) => ({
   metric_id: 'mood',
   shape: 'Measurement',
   time_utc: T,
+  time_set: true,
   end_time_utc: null,
   zone_offset_s: -18000,
   source: 'manual',
@@ -50,6 +51,16 @@ test('what one phone pushes, another pulls back unchanged', async () => {
   assert.equal(next, records[1].change_seq);
   assert.equal(more, false);
   assert.deepEqual(await pullAs('alice', { after: next }), { records: [], next, more: false });
+});
+
+test('an untimed entry keeps time_set false; a change without it counts as timed', async () => {
+  const untimed = mood({ time_utc: Date.parse('2026-11-25T05:00:00Z'), time_set: false });
+  const { time_set, ...older } = mood();
+  await pushAs('alice', untimed, older);
+  const { records } = await pullAs('alice');
+  assert.deepEqual(records.map((r) => [r.id, r.time_set]), [[untimed.id, false], [older.id, true]]);
+  assert.equal(records[0].time_utc, untimed.time_utc);
+  assert.equal((await pushAs('alice', mood({ time_set: 'no' }))).rejected[0].reason, 'invalid');
 });
 
 test('pull pages through the changes in order', async () => {

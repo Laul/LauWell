@@ -62,6 +62,9 @@ class RecordTablesTest {
     @Test
     fun `a measurement round-trips through its rows`() {
         assertEquals(mood, measurementFrom(toRows(mood)))
+        val untimed = mood.copy(timeSet = false)
+        assertEquals(false, toRows(untimed).record.timeSet)
+        assertEquals(untimed, measurementFrom(toRows(untimed)))
     }
 
     @Test

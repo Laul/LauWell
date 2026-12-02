@@ -92,6 +92,7 @@ fun TrackerScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) 
                 onOpenMetric = onOpenMetric,
                 onOpenSettings = onOpenSettings,
                 add = add,
+                onShowDay = viewModel::showDay,
                 onCloseAdd = { adding = false },
             )
         }

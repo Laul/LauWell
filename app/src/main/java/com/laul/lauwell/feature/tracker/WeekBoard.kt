@@ -1,8 +1,12 @@
 package com.laul.lauwell.feature.tracker
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,28 +20,36 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +77,7 @@ import com.laul.lauwell.feature.add.AddRecordsBoard
 import com.laul.lauwell.feature.add.AddRecordsViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -76,7 +89,8 @@ import java.util.Locale
  *
  * With [add] set, the same screen is in add mode (Add records on the open Fold, board N): the charts
  * become dots and "+" cells, and the cards take the right side; the week and the selected day stay.
- * [onCloseAdd] leaves add mode (×), [onSavedAdd] once saved (by default the same).
+ * [onCloseAdd] leaves add mode (×), [onSavedAdd] once saved (by default the same); [onShowDay] slides the
+ * board to a day a card picked outside the 7 days shown (board I).
  */
 @Composable
 internal fun WeekBoardScreen(
@@ -86,6 +100,7 @@ internal fun WeekBoardScreen(
     onOpenMetric: (MetricId) -> Unit,
     onOpenSettings: () -> Unit,
     add: AddRecordsViewModel? = null,
+    onShowDay: (LocalDate) -> Unit,
     onCloseAdd: () -> Unit = {},
     onSavedAdd: () -> Unit = onCloseAdd,
 ) {
@@ -93,7 +108,7 @@ internal fun WeekBoardScreen(
     // The selected day, as an index in the week (the last = the week's end); today at first.
     var selected by rememberSaveable { mutableIntStateOf(MiniChartDays - 1) }
     if (add != null) {
-        AddRecordsBoard(groups, board, selected, onSelect = { selected = it }, onMoveWeek, add, onClose = onCloseAdd, onSaved = onSavedAdd)
+        AddRecordsBoard(groups, board, selected, onSelect = { selected = it }, onMoveWeek, onShowDay, add, onClose = onCloseAdd, onSaved = onSavedAdd)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -150,20 +165,22 @@ internal fun WeekSwitcher(board: WeekBoard, onMoveWeek: (Int) -> Unit) {
 }
 
 /**
- * Add mode's cells on the board (board N): whether a metric is added on a day, and what a tap on a
- * cell you can log (empty, or added) does.
+ * Add mode's cells on the board (boards N, I): how many cards a metric has on a day; "+" on a cell
+ * you can log adds another ([onAdd]); its × or a long-press removes them all ([onRemove]).
  */
 internal class BoardCells(
-    val isAdded: (MetricId, LocalDate) -> Boolean,
-    val onToggle: (MetricDefinition, LocalDate) -> Unit,
+    val count: (MetricId, LocalDate) -> Int,
+    val onAdd: (MetricDefinition, LocalDate) -> Unit,
+    val onRemove: (MetricDefinition, LocalDate) -> Unit,
 )
 
 /**
  * The board: a "Metric" column, then one column per day, as wide as the room allows. The selected
  * day's column is shaded behind every row; tapping a day header or a lane selects that day. Each
  * lane is the metric's 7-day chart, or with [cells] (add mode) one cell per day: a dot when
- * recorded, a "+" to add it, a dashed ring once added. Metric names open the detail only with
- * [onOpenMetric].
+ * recorded, a "+" to add a card, a count ring once it has some. Metric names open the detail only with
+ * [onOpenMetric]. When the 7 days move (the week arrows, a card's day far off), the days slide in
+ * from that side rather than jump.
  */
 @Composable
 internal fun Board(
@@ -179,6 +196,7 @@ internal fun Board(
     val dates = weekDates(board.end)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val column = (maxWidth - MetricColumnWidth) / MiniChartDays
+        val slideX = rememberDaySlide(board.end, with(LocalDensity.current) { column.toPx() })
         Column(
             Modifier.drawBehind {
                 val inset = 2.dp.toPx()
@@ -204,8 +222,10 @@ internal fun Board(
                     style = type.label.copy(color = colors.ink),
                     modifier = Modifier.width(MetricColumnWidth),
                 )
-                dates.forEachIndexed { index, date ->
-                    DayHeader(date, index == selected, Modifier.width(column).clickable(role = Role.Tab) { onSelect(index) })
+                DayLanes(column, slideX) {
+                    dates.forEachIndexed { index, date ->
+                        DayHeader(date, index == selected, Modifier.width(column).clickable(role = Role.Tab) { onSelect(index) })
+                    }
                 }
             }
             groups.forEach { group ->
@@ -222,11 +242,11 @@ internal fun Board(
                         modifier = Modifier.semantics { heading() },
                     )
                     // Add mode: how many cells of this category are added this week.
-                    val added = cells?.let { c -> group.metrics.sumOf { metric -> dates.count { c.isAdded(metric.id, it) } } } ?: 0
+                    val added = cells?.let { c -> group.metrics.sumOf { metric -> dates.sumOf { c.count(metric.id, it) } } } ?: 0
                     if (added > 0) CountBadge(added, colors.forCategory(group.category).fg)
                 }
                 group.metrics.forEach { metric ->
-                    BoardRow(metric, board.rows[metric.id], dates, column, onSelect, onOpenMetric, cells)
+                    BoardRow(metric, board.rows[metric.id], dates, column, slideX, onSelect, onOpenMetric, cells)
                 }
             }
         }
@@ -242,6 +262,28 @@ private fun DayHeader(date: LocalDate, selected: Boolean, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         BasicText(text = date.format(DayLetter).take(1), style = type.label.copy(color = color, fontWeight = weight))
         BasicText(text = date.dayOfMonth.toString(), style = type.caption.copy(color = color, fontFamily = type.metric.fontFamily, fontWeight = weight))
+    }
+}
+
+/**
+ * The day columns' horizontal shift while 7 days slide in: from where the days stood before (up to a
+ * whole board width) to 0. Read in a graphics layer, so sliding only redraws.
+ */
+@Composable
+private fun rememberDaySlide(end: LocalDate, columnPx: Float): () -> Float {
+    val last = remember { arrayOf(end) }
+    val days = remember(end) { ChronoUnit.DAYS.between(last[0], end).coerceIn(-MiniChartDays.toLong(), MiniChartDays.toLong()) }
+    SideEffect { last[0] = end }
+    val progress = remember(end) { Animatable(if (days == 0L) 0f else 1f) }
+    LaunchedEffect(end) { progress.animateTo(0f, tween(SlideMillis)) }
+    return { days * columnPx * progress.value }
+}
+
+/** The day columns of a board row, clipped, shifted by [slideX] while they slide. */
+@Composable
+private fun DayLanes(column: Dp, slideX: () -> Float, content: @Composable () -> Unit) {
+    Box(Modifier.width(column * MiniChartDays).fillMaxHeight().clipToBounds()) {
+        Row(Modifier.fillMaxHeight().graphicsLayer { translationX = slideX() }, verticalAlignment = Alignment.CenterVertically) { content() }
     }
 }
 
@@ -265,6 +307,7 @@ private fun BoardRow(
     row: WeekRow?,
     dates: List<LocalDate>,
     column: Dp,
+    slideX: () -> Float,
     onSelect: (Int) -> Unit,
     onOpenMetric: ((MetricId) -> Unit)?,
     cells: BoardCells?,
@@ -305,84 +348,121 @@ private fun BoardRow(
         }
         if (cells != null) {
             val today = LocalDate.now()
-            dates.forEachIndexed { index, date ->
-                BoardCell(
-                    metric = metric,
-                    date = date,
-                    recorded = row?.days?.getOrNull(index) != null,
-                    added = cells.isAdded(metric.id, date),
-                    isToday = date == today,
-                    onSelect = { onSelect(index) },
-                    onToggle = { cells.onToggle(metric, date) },
-                    modifier = Modifier.width(column).fillMaxHeight(),
-                )
+            DayLanes(column, slideX) {
+                dates.forEachIndexed { index, date ->
+                    BoardCell(
+                        metric = metric,
+                        date = date,
+                        recorded = row?.days?.getOrNull(index) != null,
+                        count = cells.count(metric.id, date),
+                        isToday = date == today,
+                        onSelect = { onSelect(index) },
+                        onAdd = { cells.onAdd(metric, date) },
+                        onRemove = { cells.onRemove(metric, date) },
+                        modifier = Modifier.width(column).fillMaxHeight(),
+                    )
+                }
             }
             return@Row
         }
-        Box(
-            Modifier
-                .width(column * MiniChartDays)
-                .height(30.dp)
-                .pointerInput(column) {
-                    detectTapGestures { onSelect((it.x / column.toPx()).toInt().coerceIn(0, MiniChartDays - 1)) }
-                },
-        ) {
-            row?.chart?.let { MiniChart(data = it, color = fg, modifier = Modifier.fillMaxSize()) }
+        DayLanes(column, slideX) {
+            Box(
+                Modifier
+                    .width(column * MiniChartDays)
+                    .height(30.dp)
+                    .pointerInput(column) {
+                        detectTapGestures { onSelect((it.x / column.toPx()).toInt().coerceIn(0, MiniChartDays - 1)) }
+                    },
+            ) {
+                row?.chart?.let { MiniChart(data = it, color = fg, modifier = Modifier.fillMaxSize()) }
+            }
         }
     }
 }
 
 /**
- * One day of a metric in add mode (board N): a dot when recorded (today's in the category colour,
- * the others in its stroke), a small grey "+" when not. On a metric you log by hand a tap adds that
- * day, another entry when it already has one, and the cell gets a dashed ring; a second tap removes
- * it ([onToggle]). A tap also selects the day. Sensor metrics only show their dots.
+ * One day of a metric in add mode (boards N, I): a dot when recorded (today's in the category colour,
+ * the others in its stroke), a small grey "+" when not, and once it has cards their count in a ring
+ * with a × badge. On a metric you log by hand a tap adds another card on that day ([onAdd]); the ×
+ * or a long-press removes them all ([onRemove]). A tap also selects the day. Sensor metrics only
+ * show their dots.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoardCell(
     metric: MetricDefinition,
     date: LocalDate,
     recorded: Boolean,
-    added: Boolean,
+    count: Int,
     isToday: Boolean,
     onSelect: () -> Unit,
-    onToggle: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LauWellTheme.colors
     val color = colors.forCategory(metric.category)
-    val canToggle = metric.canLog
+    val haptics = LocalHapticFeedback.current
+    val canAdd = metric.canLog
     val day = date.format(CellDay)
     val description = buildString {
         append(metric.label)
         append(if (recorded) ", recorded on $day" else ", not logged on $day")
-        if (added) append(", entry added")
+        if (count > 0) append(if (count == 1) ", 1 card added" else ", $count cards added")
     }
     Box(
         modifier = modifier
-            .clickable(role = Role.Button, onClickLabel = if (canToggle) (if (added) "Remove the entry" else "Add an entry") else "Show this day") {
-                if (canToggle) onToggle()
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = if (canAdd) "Add a card" else "Show this day",
+                onLongClickLabel = if (count > 0) "Remove its cards" else null,
+                onLongClick = if (count > 0) {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onRemove()
+                    }
+                } else null,
+            ) {
+                if (canAdd) onAdd()
                 onSelect()
             }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        if (added) {
-            Canvas(Modifier.size(AddedRing)) {
-                val stroke = 1.5.dp.toPx()
-                val radius = (size.minDimension - stroke) / 2
-                drawCircle(color.tint, radius)
-                drawCircle(
-                    color = color.fg,
-                    radius = radius,
-                    style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx()))),
-                )
-            }
-        }
         when {
-            recorded -> CategoryDot(if (isToday || added) color.fg else color.stroke)
-            added -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = color.fg, size = 16.dp)
-            canToggle -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = colors.ink2, size = 14.dp)
+            count > 0 -> CountRing(count, color.fg, color.tint)
+            recorded -> CategoryDot(if (isToday) color.fg else color.stroke)
+            canAdd -> LauWellIcon(R.drawable.ic_add, contentDescription = null, tint = colors.ink2, size = 14.dp)
+        }
+        // On the ring's corner, inside the cell, so the last day's × is not clipped by the lanes.
+        if (count > 0) RemoveBadge(onRemove, Modifier.offset(x = BadgeShift, y = -BadgeShift))
+    }
+}
+
+/** A cell's cards: their count in mono, in a tinted ring of the category colour. */
+@Composable
+private fun CountRing(count: Int, fg: Color, tint: Color) {
+    Box(
+        Modifier.size(AddedRing).clip(CircleShape).background(tint).border(LauWellTheme.strokes.control, fg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(count.toString(), style = LauWellTheme.typography.metricSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg))
+    }
+}
+
+/** The × on a cell with cards: a small ink disc in a touch target that overlaps the ring's corner. */
+@Composable
+private fun RemoveBadge(onRemove: () -> Unit, modifier: Modifier) {
+    val colors = LauWellTheme.colors
+    Box(
+        modifier
+            .size(BadgeTarget)
+            .clickable(role = Role.Button, onClickLabel = "Remove its cards", onClick = onRemove)
+            .semantics { contentDescription = "Remove the cards" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(14.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+            LauWellIcon(R.drawable.ic_close, contentDescription = null, tint = colors.onAccent, size = 10.dp)
         }
     }
 }
@@ -482,6 +562,9 @@ internal fun weekLabel(end: LocalDate): String {
 
 private val MetricColumnWidth = 152.dp
 private val AddedRing = 26.dp
+private val BadgeTarget = 22.dp
+private val BadgeShift = 10.dp
+private const val SlideMillis = 320
 /**
  * The board's column on a window [width] wide, in both modes (charts, add mode): the design's 404 dp
  * (board N), half the width on a wider screen. The day pane, and add mode's cards, take the rest.

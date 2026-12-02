@@ -24,9 +24,16 @@ class EntryWhenTest {
 
     @Test
     fun `today, yesterday, then the date, in the entry's own offset`() {
-        assertEquals("Today · 09:30", entryWhen(entry("2026-10-26T13:30:00Z"), clock))
+        assertEquals("Today · 9:30 AM", entryWhen(entry("2026-10-26T13:30:00Z"), clock))
         // 01:00 UTC on the 26th is 21:00 on the 25th where it was taken.
-        assertEquals("Yesterday · 21:00", entryWhen(entry("2026-10-26T01:00:00Z"), clock))
-        assertEquals("Tue 20 Oct · 21:00", entryWhen(entry("2026-10-21T01:00:00Z"), clock))
+        assertEquals("Yesterday · 9:00 PM", entryWhen(entry("2026-10-26T01:00:00Z"), clock))
+        assertEquals("Tue 20 Oct · 9:00 PM", entryWhen(entry("2026-10-21T01:00:00Z"), clock))
+    }
+
+    @Test
+    fun `an entry without a time of day shows its day alone`() {
+        // 04:00 UTC is 00:00 at -4.
+        assertEquals("Yesterday", entryWhen(entry("2026-10-25T04:00:00Z").copy(timeSet = false), clock))
+        assertEquals("Tue 20 Oct", entryWhen(entry("2026-10-20T04:00:00Z").copy(timeSet = false), clock))
     }
 }

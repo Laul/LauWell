@@ -8,13 +8,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // The sync API's wire format (backend/api/sync.js): a record with the Room / Postgres column names, times in
-// epoch milliseconds, its numbers as { quantity_key: value } and its links as [{ to_id, relation }].
+// epoch milliseconds, its numbers as { quantity_key: value } and its links as [{ to_id, relation }]. A record
+// pulled without time_set (none should be) counts as timed.
 
 internal fun RecordRows.toWire(): JSONObject = JSONObject()
     .put("id", record.id)
     .put("metric_id", record.metricId)
     .put("shape", record.shape)
     .put("time_utc", record.timeUtc)
+    .put("time_set", record.timeSet)
     .put("end_time_utc", record.endTimeUtc ?: JSONObject.NULL)
     .put("zone_offset_s", record.zoneOffsetS ?: JSONObject.NULL)
     .put("source", record.source)
@@ -37,6 +39,7 @@ internal fun recordRowsFromWire(json: JSONObject): RecordRows {
             metricId = json.getString("metric_id"),
             shape = json.getString("shape"),
             timeUtc = json.getLong("time_utc"),
+            timeSet = json.optBoolean("time_set", true),
             endTimeUtc = json.longOrNull("end_time_utc"),
             zoneOffsetS = json.longOrNull("zone_offset_s")?.toInt(),
             source = json.getString("source"),

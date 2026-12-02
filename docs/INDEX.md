@@ -101,6 +101,13 @@ Where Settings lives in the navigation (header with search and gear), latest ver
 - Open: `docs/design/Design • Settings placement - v20b.html` (local only, gitignored)
 - History: `design/Design • Settings placement - v20a.html`
 
+### Date and time when recording
+
+Design (2026-11-28) for choosing date and optional time on every record: folded phone (board H) and open Fold (board I, week table in sync with the cards), with the Claude Code handoff.
+
+- Open: `docs/design/Design • Date and time when recording - v01.html` (local only, gitignored)
+- Also: `design/date-time-handoff.md`, `design/fold-add-records-handoff.md`
+
 ### Icons
 
 Icon list (which icon is used where, with variant and color) and the custom SVGs.

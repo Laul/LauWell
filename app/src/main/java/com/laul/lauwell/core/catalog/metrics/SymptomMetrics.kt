@@ -27,12 +27,42 @@ object SymptomMetrics {
      */
     val Fatigue = symptom(MetricId("fatigue"), "Fatigue", SubCategory.SymptomsSystemic, R.drawable.ic_battery_3_bar)
 
-    val all: List<MetricDefinition> = listOf(Fatigue)
+    /** Fever and chills as you feel them, not the thermometer reading (that one belongs in Vitals). */
+    val FeverChills = symptom(MetricId("fever_chills"), "Fever & chills", SubCategory.SymptomsSystemic, R.drawable.ic_thermometer)
+
+    val Nausea = symptom(MetricId("nausea"), "Nausea", SubCategory.SymptomsDigestive, R.drawable.ic_sick, aliases = listOf("sick", "queasy"))
+
+    /** Self-rated clarity and concentration, 10 the foggiest. */
+    val BrainFog = symptom(MetricId("brain_fog"), "Brain fog", SubCategory.SymptomsNeurological, R.drawable.ic_psychology)
+
+    /**
+     * Pain, its intensity only for now: where it is and what it feels like (a body map) come later.
+     * Headache and menstrual pain have their own entries.
+     */
+    val Pain = symptom(MetricId("pain"), "Pain", SubCategory.SymptomsPain, R.drawable.ic_personal_injury)
+
+    /** Headache or migraine, rated 0–10 at a time; no onset or duration (decided 2026-11-29: not needed). */
+    val Headache = symptom(MetricId("headache"), "Headache / migraine", SubCategory.SymptomsPain, R.drawable.ic_neurology, aliases = listOf("migraine"))
+
+    /** Heart palpitations, rated 0–10 at a time, as [Headache]. */
+    val Palpitations = symptom(
+        MetricId("heart_palpitations"), "Heart palpitations", SubCategory.SymptomsCardiovascular, R.drawable.ic_cardiology,
+        aliases = listOf("racing heart", "skipped beat"),
+    )
+
+    val MenstrualPain = symptom(
+        MetricId("menstrual_pain"), "Menstrual pain", SubCategory.SymptomsWomanHealth, R.drawable.ic_menstrual_health,
+        aliases = listOf("period pain", "cramps"),
+    )
+
+    /** In the data map's order: by sub-category, then name. */
+    val all: List<MetricDefinition> = listOf(Palpitations, Nausea, BrainFog, Headache, Pain, Fatigue, FeverChills, MenstrualPain)
 
     /** A symptom rated on the severity stepper; everything but its name, place and icon is shared. */
-    private fun symptom(id: MetricId, label: String, subCategory: SubCategory, icon: Int) = MetricDefinition(
+    private fun symptom(id: MetricId, label: String, subCategory: SubCategory, icon: Int, aliases: List<String> = emptyList()) = MetricDefinition(
         id = id,
         label = label,
+        aliases = aliases,
         subCategory = subCategory,
         shape = StorageShape.Measurement,
         icon = icon,

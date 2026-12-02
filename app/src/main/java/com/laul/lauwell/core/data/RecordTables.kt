@@ -42,6 +42,8 @@ data class RecordEntity(
     @ColumnInfo(name = "metric_id") val metricId: String,
     val shape: String,
     @ColumnInfo(name = "time_utc") val timeUtc: Long,
+    /** False: a day without a time of day, [timeUtc] at its 00:00 ([com.laul.lauwell.core.record.HealthRecord.timeSet]). */
+    @ColumnInfo(name = "time_set", defaultValue = "1") val timeSet: Boolean = true,
     /** Interval only, and optional: an ongoing course has none. */
     @ColumnInfo(name = "end_time_utc") val endTimeUtc: Long? = null,
     @ColumnInfo(name = "zone_offset_s") val zoneOffsetS: Int? = null,
@@ -294,6 +296,7 @@ internal fun toRows(measurement: Measurement): RecordRows {
             metricId = measurement.metric.value,
             shape = StorageShape.Measurement.name,
             timeUtc = measurement.time.toEpochMilli(),
+            timeSet = measurement.timeSet,
             zoneOffsetS = measurement.zoneOffset?.totalSeconds,
             source = measurement.provenance.source.key,
             recordedAt = measurement.provenance.recordedAt.toEpochMilli(),
@@ -330,5 +333,6 @@ internal fun measurementFrom(rows: RecordRows): Measurement? = runCatching {
             LinkRelation.entries.firstOrNull { it.key == link.relation }?.let { RecordLink(RecordId(link.toId), it) }
         },
         note = record.note,
+        timeSet = record.timeSet,
     )
 }.getOrNull()
