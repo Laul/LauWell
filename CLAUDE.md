@@ -34,8 +34,8 @@ activity and sleep, ostomy appliances and changes, medications, and more.
   - `c4/` — C4 diagrams, levels 1-3 (`.mmd` sources, README with the screen-to-service table, `lauwell-c4.html` page).
     Current implementation, with planned parts dashed. Kept up to date by the *Architecture check* step (see **Planning**).
   - `backend/db-schema/` — the Postgres schema (`schema-tables.md` the editable reference, `schema-er.mmd`,
-    `schema-flow.mmd`, `lauwell-data-schema.html`). Identity, entries and files are built (`backend/db/migrations/`,
-    on Neon); thing, detail and sensor tables are still proposals, built with their features (M9).
+    `schema-flow.mmd`, `lauwell-data-schema.html`). Identity, entries, files and the Resources catalogues are built
+    (`backend/db/migrations/`, on Neon); product, detail and sensor tables are still proposals, built with their features.
     Covered by the *Architecture check* step.
 - `docs/research/` — prior-art reviews and competitive teardowns that fed the decisions.
 - `docs/design/` — visual design, made in Claude Desktop. **Gitignored, local only**: it may be absent;

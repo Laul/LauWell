@@ -26,7 +26,9 @@ import com.laul.lauwell.core.healthconnect.HealthSyncWorkerFactory
 import com.laul.lauwell.core.healthconnect.SummaryStore
 import com.laul.lauwell.core.healthconnect.WorkManagerSyncSchedule
 import com.laul.lauwell.core.data.RoomRecordRepository
+import com.laul.lauwell.core.data.RoomResourceRepository
 import com.laul.lauwell.core.record.RecordRepository
+import com.laul.lauwell.core.thing.ResourceRepository
 import com.laul.lauwell.core.summary.DailySummarySource
 import com.laul.lauwell.core.summary.DayHistory
 import com.laul.lauwell.core.settings.DataStoreDisplayPreferences
@@ -106,6 +108,11 @@ class AppContainer(context: Context) {
     /** What you enter yourself (mood…), on the phone first, then synced to Postgres ([entrySync]). */
     val recordRepository: RecordRepository by lazy {
         RoomRecordRepository(database.recordDao(), authRepository.session, appScope, entrySyncSchedule, Clock.systemUTC())
+    }
+
+    /** Care facilities, providers and suppliers you enter, on the phone (not synced yet). */
+    val resourceRepository: ResourceRepository by lazy {
+        RoomResourceRepository(database.resourceDao(), database.recordDao(), authRepository.session, appScope, Clock.systemUTC())
     }
 
     /** Daily summaries for any metric: Health Connect's cache, or your entries for a manual one. */

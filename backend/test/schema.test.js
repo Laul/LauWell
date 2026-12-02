@@ -151,3 +151,55 @@ test('rows that cannot be right are refused', async () => {
   await as('alice', (tx) => insertRecord(tx, id));
   await rejects('alice', "INSERT INTO record_value (record_id, quantity_key, value) VALUES ($1, 'value', 'NaN')", [id], /check constraint/);
 });
+
+// Resources catalogues (0003) ---------------------------------------------------------------------------------
+
+const insertFacility = (tx, id, name = 'CHUM') =>
+  tx.query("INSERT INTO care_facility (id, name, created_at, type) VALUES ($1, $2, now(), 'hospital')", [id, name]);
+
+test('each person sees and changes only their own care providers, facilities and suppliers', async () => {
+  const facility = randomUUID();
+  const provider = randomUUID();
+  const supplier = randomUUID();
+  await as('alice', async (tx) => {
+    await insertFacility(tx, facility);
+    await tx.query(
+      "INSERT INTO care_provider (id, name, created_at, specialty, works_at_id) VALUES ($1, 'Dr Tremblay', now(), 'GI', $2)",
+      [provider, facility]);
+    await tx.query(
+      "INSERT INTO supplier (id, name, created_at, supplies) VALUES ($1, 'Pharmaprix', now(), '{medication,ostomy}')",
+      [supplier]);
+  });
+  for (const table of ['care_facility', 'care_provider', 'supplier']) {
+    assert.equal((await as('alice', (tx) => tx.query(`SELECT * FROM ${table}`))).rows.length, 1, table);
+    assert.equal((await as('bob', (tx) => tx.query(`SELECT * FROM ${table}`))).rows.length, 0, table);
+    const updated = await as('bob', (tx) => tx.query(`UPDATE ${table} SET note = 'mine' WHERE id = $1`, [
+      { care_facility: facility, care_provider: provider, supplier }[table]]));
+    assert.equal(updated.affectedRows, 0, table);
+  }
+  await rejects('alice', 'DELETE FROM supplier WHERE id = $1', [supplier], /permission denied/);
+});
+
+test("a care provider cannot work at someone else's facility", async () => {
+  const alices = randomUUID();
+  await as('alice', (tx) => insertFacility(tx, alices));
+  await rejects('bob',
+    "INSERT INTO care_provider (id, name, created_at, works_at_id) VALUES ($1, 'Dr X', now(), $2)",
+    [randomUUID(), alices], /foreign key/);
+});
+
+test('a change to a catalogue row takes a new number, "Not used anymore" included', async () => {
+  const id = randomUUID();
+  await as('alice', (tx) => insertFacility(tx, id));
+  const seq = async () => (await as('alice', (tx) => tx.query('SELECT change_seq FROM care_facility WHERE id = $1', [id]))).rows[0].change_seq;
+  const created = await seq();
+  await as('alice', (tx) => tx.query('UPDATE care_facility SET not_used_since = now() WHERE id = $1', [id]));
+  assert.ok(await seq() > created);
+});
+
+test('catalogue rows that cannot be right are refused', async () => {
+  await rejects('alice', "INSERT INTO care_facility (id, name, created_at) VALUES ($1, '', now())", [randomUUID()], /check constraint/);
+  await rejects('alice',
+    "INSERT INTO supplier (id, name, created_at, supplies) VALUES ($1, 'Shop', now(), '{groceries}')",
+    [randomUUID()], /check constraint/);
+});

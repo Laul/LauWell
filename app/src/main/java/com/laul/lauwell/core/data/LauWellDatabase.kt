@@ -18,7 +18,8 @@ import androidx.room.RoomDatabase
  *
  * Versions: 1-2 the cache only (dropped on upgrade, nothing typed in it); 3 adds `record`,
  * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`;
- * 6 adds `record.time_set` (existing rows had a real time: 1).
+ * 6 adds `record.time_set` (existing rows had a real time: 1); 7 adds the Resources catalogues (`care_facility`,
+ * `care_provider`, `supplier`).
  */
 @Database(
     entities = [
@@ -29,16 +30,21 @@ import androidx.room.RoomDatabase
         RecordLinkEntity::class,
         OutboxEntity::class,
         SyncCursorEntity::class,
+        CareFacilityEntity::class,
+        CareProviderEntity::class,
+        SupplierEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
-        AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class LauWellDatabase : RoomDatabase() {
     abstract fun healthCacheDao(): HealthCacheDao
 
     abstract fun recordDao(): RecordDao
+
+    abstract fun resourceDao(): ResourceDao
 }

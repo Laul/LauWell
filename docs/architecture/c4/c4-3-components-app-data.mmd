@@ -7,6 +7,7 @@
 %% Built 2026-11-11 (Sync entries, part 1): the outbox in Room and EntrySync (EntrySyncWorker, HttpSyncApi), run at each
 %% foreground against the deployed sync API.
 %% Built 2026-11-11 (Move Mood): RecordRepository on Room; the Mood entries copied from Firestore, then Firestore removed.
+%% Built 2026-12-01 (Resources catalogues): care_facility, care_provider, supplier in Room (ResourceRepository); not synced yet.
 %% Built 2026-11-18 (Form engine, M10): each loggable metric names an entry template in the registry (severity 0-10,
 %% faces, number fields); one form draws it for the quick-log sheet and, planned, the Add records screen.
 %% Solid = built, dashed = planned, amber = built and being removed.
@@ -20,7 +21,7 @@ flowchart LR
   classDef retiring fill:#fbf1e4,stroke:#a8641a,color:#16191C
 
   EHC["Health Connect"]:::ext
-  EROOM[("Room database<br/>daily_summary_value, sync_state;<br/>record, record_value, record_link,<br/>outbox, sync_cursor.<br/>Planned: raw readings")]:::ext
+  EROOM[("Room database<br/>daily_summary_value, sync_state;<br/>record, record_value, record_link,<br/>outbox, sync_cursor;<br/>care_facility, care_provider, supplier.<br/>Planned: raw readings")]:::ext
   EAPI["Sync API<br/>Firebase Cloud Function, us-east5,<br/>checks the Firebase ID token"]:::ext
   EPG[("Neon Postgres<br/>source of truth")]:::ext
 

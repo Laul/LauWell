@@ -42,10 +42,7 @@ class RoomRecordRepository(
     override fun newId(): RecordId = RecordId(UUID.randomUUID().toString())
 
     override fun measurements(metric: MetricId): Flow<AppResult<List<Measurement>>> =
-        combine(session, dao.cursorUpdates()) { current, cursor ->
-            current?.uid?.takeIf { cursor == null || cursor.uid == it }
-        }
-            .distinctUntilChanged()
+        localOwner(session, dao)
             .flatMapLatest { owner ->
                 if (owner == null) flowOf(AppResult.Success(emptyList()))
                 else dao.records(metric.value, Long.MIN_VALUE, Long.MAX_VALUE)
@@ -66,3 +63,12 @@ class RoomRecordRepository(
         return AppResult.Success(Unit)
     }
 }
+
+/**
+ * The signed-in account while the local tables are its own ([SyncCursorEntity.uid], or none synced yet), else
+ * null: what you log is shown only to the account it belongs to.
+ */
+internal fun localOwner(session: StateFlow<Session?>, dao: RecordDao): Flow<String?> =
+    combine(session, dao.cursorUpdates()) { current, cursor ->
+        current?.uid?.takeIf { cursor == null || cursor.uid == it }
+    }.distinctUntilChanged()

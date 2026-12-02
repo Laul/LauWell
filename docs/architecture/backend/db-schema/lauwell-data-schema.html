@@ -1,4 +1,4 @@
-  HFJ<title>LauWell Data Schema</title>
+<title>LauWell Data Schema</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -57,9 +57,9 @@ code{font-family:var(--mono);font-size:12.5px}
 
 <div class="wrap">
 <header>
-  <div class="tag">Partly built: identity, entries and files on Neon; the rest a proposal</div>
+  <div class="tag">Partly built: identity, entries, files and the Resources catalogues on Neon; the rest a proposal</div>
   <h1>LauWell data schema</h1>
-  <p class="lede">What the Neon Postgres database holds, and how it relates to the phone. One model, two homes: the full history in Postgres, the single source of truth, and in Room every entry and thing plus the last month of sensor readings. Identity, entries and file metadata are built and running on Neon since 2026-11-11, synced from the phone; Firestore was removed the same day. Thing, detail and sensor tables are still a proposal.</p>
+  <p class="lede">What the Neon Postgres database holds, and how it relates to the phone. One model, two homes: the full history in Postgres, the single source of truth, and in Room every entry and thing plus the last month of sensor readings. Identity, entries and file metadata are built and running on Neon since 2026-11-11, synced from the phone; Firestore was removed the same day. The Resources catalogues (care facilities, care providers, suppliers) are built on both sides since 2026-12-01, not synced yet. Product, detail and sensor tables are still a proposal.</p>
   <p class="asof">Drafted 2026-11-01 · updated 2026-11-07 for the storage decisions of 2026-11-04 and the Shared foundation review (two families of things, detail tables, “Not used anymore”) · updated 2026-11-11: schema v1 built, Firestore removed. · updated 2026-11-28: <code>record.time_set</code> (a day without a time of day). Column-level reference: <code>schema-tables.md</code>, the editable copy · follows milestone M9 in Planning</p>
 </header>
 
