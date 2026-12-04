@@ -1,6 +1,8 @@
 // Applies pending migrations to the database in DATABASE_URL, as its owner role:
 //   DATABASE_URL='postgres://…' npm run migrate
 // Set the variable in your shell only for this command; never commit or paste the connection string.
+// On macOS, `npm run migrate:neon` reads it from the Keychain item "lauwell-neon-migrate" (the direct, unpooled URL),
+// stored once with: security add-generic-password -U -a "$USER" -s lauwell-neon-migrate -w
 import pg from 'pg';
 import { connectionConfig, isPostgresUrl } from './connect.js';
 import { migrate } from './migrations.js';

@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test test/",
     "migrate": "node db/migrate.js",
+    "migrate:neon": "DATABASE_URL=\"$(security find-generic-password -s lauwell-neon-migrate -w)\" node db/migrate.js",
     "deploy:api": "firebase deploy --only functions"
   },
   "dependencies": {
