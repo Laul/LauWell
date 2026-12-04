@@ -219,15 +219,28 @@ abstract class RecordDao {
     @Query("DELETE FROM sync_cursor")
     protected abstract suspend fun clearCursors()
 
+    // The catalogues (ResourceTables): providers before the facilities they point at.
+    @Query("DELETE FROM care_provider")
+    protected abstract suspend fun clearProviders()
+
+    @Query("DELETE FROM care_facility")
+    protected abstract suspend fun clearFacilities()
+
+    @Query("DELETE FROM supplier")
+    protected abstract suspend fun clearSuppliers()
+
     /**
-     * Empties every table of what you log, and the sync's state, in one transaction: on sign-out, so the
-     * next account starts clean and pulls its own entries from the server.
+     * Empties every table of what you log (records and the catalogues of things), and the sync's state, in
+     * one transaction: on sign-out, so the next account starts clean and pulls its own entries from the server.
      */
     @Transaction
     open suspend fun clearUserData() {
         clearLinks()
         clearValues()
         clearRecords()
+        clearProviders()
+        clearFacilities()
+        clearSuppliers()
         clearOutbox()
         clearCursors()
     }

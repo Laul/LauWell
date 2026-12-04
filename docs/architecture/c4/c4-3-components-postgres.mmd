@@ -24,7 +24,7 @@ flowchart TB
   subgraph PG["Neon Postgres, AWS US East 2 (Ohio), plain Postgres (no provider features)"]
     direction TB
     USERS[("<b>users, auth_identity</b><br/>our own user key; every other table<br/>references users.id, never the Firebase uid")]:::store
-    ENT[("<b>Entries</b><br/>record, record_value, record_link;<br/>change_seq for sync. Thing and detail<br/>tables come with their features")]:::store
+    ENT[("<b>Entries</b><br/>record, record_value, record_link;<br/>care_facility, care_provider, supplier;<br/>change_seq for sync. Product and detail<br/>tables come with their features")]:::store
     RD[("<b>readings</b><br/>metric, time, quantity, value, origin,<br/>record_id unique. Every raw reading kept")]:::planned
     FILEM[("<b>file</b><br/>metadata, path in Cloud Storage")]:::store
     DER[("<b>Derived values</b><br/>resting HR per night, HR variability,<br/>time above a threshold, recomputable")]:::planned

@@ -3,7 +3,8 @@
 *Drafted with Claude, 2026-11-07, from `schema-er.mmd` (2026-11-01) and the decisions taken since: Postgres on Neon as the
 single source of truth (2026-11-04), our own user key (2026-11-06), and the Shared foundation review (2026-11-07, see
 `../shared-foundation.md`). Status: sections 1 and 3 built (`backend/db/migrations/0001_initial.sql`, on Neon since
-2026-11-11, synced from the phone; `0002_record_time_set.sql` adds `record.time_set`, 2026-11-28); the rest is a proposal (Planning: M9). This file is the
+2026-11-11, synced from the phone; `0002_record_time_set.sql` adds `record.time_set`, 2026-11-28); in section 4 the Resources
+tables (`0003_resources.sql`, 2026-12-01, on the phone too, not synced yet); the rest is a proposal (Planning: M9). This file is the
 editable reference: change a table here first, then `schema-er.mmd` and the rendered page.*
 
 How to read the tables:
@@ -15,7 +16,8 @@ How to read the tables:
   and signing out clears it. The tables below leave `user_id` out, except where it is part of the key.
 - In Postgres, a foreign key to `record` goes through `(user_id, record_id)`, so it can never reach another
   person's record (foreign key checks ignore row-level security).
-- **Built** in `backend/db/migrations/` (sections 1 and 3, 2026-11-09); the rest is still a proposal.
+- **Built** in `backend/db/migrations/` (sections 1 and 3, 2026-11-09; the Resources tables of section 4, 2026-12-01); the rest
+  is still a proposal.
 - Ids are UUIDs made on the phone, so anything can be created offline and synced later.
 - Metric definitions (unit, aggregation, chart kind, category) stay in code. The database stores only the metric's id
   as text (`heart_rate`, `mood`). There is no metrics table.
@@ -189,11 +191,14 @@ Family columns, on each Resources table:
 | website | text | |
 | contact_person | text | |
 
+**Built** 2026-12-01 (`0003_resources.sql`; Room version 7, `core.data.ResourceTables`). Not synced between the phone
+and Postgres yet (Planning: *Sync the catalogues of things*).
+
 | Table | Own columns | Comes with task |
 |---|---|---|
-| `care_provider` | specialty, works_at_id FK → care_facility | Care providers, facilities and suppliers catalogues |
-| `care_facility` (labs included) | department | same |
-| `supplier` | supplies (medication, ostomy, devices) | same |
+| `care_facility` (labs included) | department (text) | Care providers, facilities and suppliers catalogues |
+| `care_provider` | specialty (text), works_at_id FK → care_facility (optional) | same |
+| `supplier` | supplies: text[] in Postgres, any of `medication`, `ostomy`, `device` (empty when not said); comma-separated keys in Room | same |
 
 ## 5. Detail tables: an act's own fields and its named links
 

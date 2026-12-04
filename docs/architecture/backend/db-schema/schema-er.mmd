@@ -1,7 +1,8 @@
 %% Proposed database schema, drafted with Claude 2026-11-01. Updated with Claude 2026-11-07 for the storage decisions of 2026-11-04
 %% (Neon Postgres as the single source of truth; own users + auth_identities tables) and the Shared foundation review of 2026-11-07
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
-%% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); the rest is a proposal (Planning: M9).
+%% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); CARE_FACILITY, CARE_PROVIDER and SUPPLIER
+%% built 2026-12-01 (0003_resources.sql); the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
 erDiagram
@@ -127,26 +128,37 @@ erDiagram
     timestamptz not_used_since
   }
   SUPPLIER {
-    uuid id PK "Resources family"
+    uuid id PK "Resources family, built (0003)"
     text name
     text type "pharmacy, ostomy store"
     text address
     text phone
+    text website
+    text contact_person
+    text_array supplies "medication, ostomy, device"
     timestamptz not_used_since
   }
   CARE_FACILITY {
-    uuid id PK "Resources family"
+    uuid id PK "Resources family, built (0003)"
     text name
     text type "clinic, hospital, lab"
+    text department
     text address
     text phone
+    text website
+    text contact_person
     timestamptz not_used_since
   }
   CARE_PROVIDER {
-    uuid id PK "Resources family"
+    uuid id PK "Resources family, built (0003)"
     text name
+    text type "GP, nurse, specialist"
     text specialty
     uuid works_at_id FK
+    text address
+    text phone
+    text website
+    text contact_person
     timestamptz not_used_since
   }
 
