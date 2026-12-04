@@ -39,6 +39,7 @@ import com.patrykandpatrick.vico.compose.cartesian.VicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
@@ -82,6 +83,16 @@ import kotlin.math.roundToInt
 // below-goal bars dimmed, dashed goal line, a missing day as a dashed empty slot (bars and range
 // bars, week only: in a month or 3 months it would be noise, so there it is just a gap); a line
 // breaks at a gap instead.
+
+/**
+ * The x step is always one slot. Vico's default is the greatest common divisor of the gaps between
+ * the x values that have data (and of the first one): with readings only on slots 10 and 15 it is 5,
+ * so a 5-day x-unit, fat bars, labels 5 slots apart and a week drawn over ~16 days.
+ */
+internal val OneSlotXStep: (CartesianChartModel, Double, Double) -> Double = { _, _, _ -> 1.0 }
+
+/** The slots that have data: the x values of the model, so a slot without data has no entry. */
+internal fun ChartSpec.slotsWithData(): List<Int> = slots.indices.filter { slots[it].point != null }
 
 /** Width of a bar, range bar and empty slot per period: a week has room, a month has 30 slots. */
 private fun ChartPeriod.barWidth(): Dp = when (this) {
@@ -146,9 +157,8 @@ private fun CartesianChart(spec: ChartSpec, onFirstVisible: (Int) -> Unit) {
     // The first day drawn so far (null before the first draw): tells "older days added" from a refresh.
     val shownFrom = remember { arrayOfNulls<LocalDate>(1) }
     LaunchedEffect(spec) {
-        val present = spec.slots.withIndex().filter { it.value.point != null }
-        val x = present.map { it.index }
-        val points = present.map { it.value.point!! }
+        val x = spec.slotsWithData()
+        val points = x.map { spec.slots[it].point!! }
         producer.runTransaction {
             when (spec.kind) {
                 ChartKind.Bar -> columnSeries { series(x = x, y = points.map { it.value }) }
@@ -282,6 +292,7 @@ private fun CartesianChart(spec: ChartSpec, onFirstVisible: (Int) -> Unit) {
             ),
             marker = marker,
             decorations = decorations,
+            getXStep = OneSlotXStep,
         ),
         modelProducer = producer,
         modifier = Modifier.fillMaxWidth().height(ChartHeight),
