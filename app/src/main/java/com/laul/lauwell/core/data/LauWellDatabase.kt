@@ -3,6 +3,8 @@ package com.laul.lauwell.core.data
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Single Room database for the app, shared across feature modules: one physical database, so
@@ -19,7 +21,7 @@ import androidx.room.RoomDatabase
  * Versions: 1-2 the cache only (dropped on upgrade, nothing typed in it); 3 adds `record`,
  * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`;
  * 6 adds `record.time_set` (existing rows had a real time: 1); 7 adds the Resources catalogues (`care_facility`,
- * `care_provider`, `supplier`).
+ * `care_provider`, `supplier`); 8 adds `thing_outbox`, the things already there queued in it.
  */
 @Database(
     entities = [
@@ -33,12 +35,14 @@ import androidx.room.RoomDatabase
         CareFacilityEntity::class,
         CareProviderEntity::class,
         SupplierEntity::class,
+        ThingOutboxEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8, spec = LauWellDatabase.QueueExistingThings::class),
     ],
 )
 abstract class LauWellDatabase : RoomDatabase() {
@@ -47,4 +51,13 @@ abstract class LauWellDatabase : RoomDatabase() {
     abstract fun recordDao(): RecordDao
 
     abstract fun resourceDao(): ResourceDao
+
+    /** 7 to 8: the things typed before the catalogues synced were never sent; queue them, facilities first. */
+    class QueueExistingThings : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            ThingKind.entries.forEach { kind ->
+                db.execSQL("INSERT INTO thing_outbox (thing_id, kind, version) SELECT id, '${kind.table}', 0 FROM ${kind.table}")
+            }
+        }
+    }
 }

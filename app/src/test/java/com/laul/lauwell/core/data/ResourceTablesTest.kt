@@ -98,11 +98,22 @@ class ResourceTablesTest {
     }
 
     @Test
+    fun `every save queues the thing for the sync, once, its version counting the edits`() = runBlocking {
+        dao.save(chum.toEntity())
+        dao.save(gastro.toEntity())
+        dao.save(chum.copy(name = "CHUM, pavilion D").toEntity())
+        val queued = db.recordDao().queuedThings()
+        assertEquals(listOf("f1" to "care_facility", "p1" to "care_provider"), queued.map { it.thingId to it.kind })
+        assertEquals(listOf(2, 1), queued.map { it.version })
+    }
+
+    @Test
     fun `signing out empties the catalogues with the records`() = runBlocking {
         dao.save(chum.toEntity())
         dao.save(gastro.toEntity())
         dao.save(pharmacy.toEntity())
         db.recordDao().clearUserData()
         assertEquals(0, dao.facilities().first().size + dao.providers().first().size + dao.suppliers().first().size)
+        assertEquals(0, db.recordDao().unsentCount())
     }
 }

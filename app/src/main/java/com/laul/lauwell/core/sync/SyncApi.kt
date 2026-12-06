@@ -1,6 +1,7 @@
 package com.laul.lauwell.core.sync
 
 import com.laul.lauwell.core.data.RecordRows
+import com.laul.lauwell.core.data.ThingRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,14 +10,17 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The sync API (backend/api): send changed records, fetch the records changed since a change number. */
+/**
+ * The sync API (backend/api): send changed records and things, fetch those changed since a change number. Records
+ * and things share the server's change numbers, so one cursor covers both.
+ */
 interface SyncApi {
-    suspend fun push(changes: List<RecordRows>): PushResult
+    suspend fun push(changes: List<RecordRows>, things: List<ThingRow> = emptyList()): PushResult
 
     suspend fun pull(after: Long, limit: Int): PullPage
 }
 
-/** Per record: taken (or an older edit, dropped), or refused with a [Refusal.reason]. */
+/** Per record or thing (by id): taken (or an older edit, dropped), or refused with a [Refusal.reason]. */
 data class PushResult(val accepted: List<String>, val refused: List<Refusal>)
 
 /**
@@ -27,8 +31,8 @@ data class Refusal(val id: String?, val reason: String)
 
 const val MissingLink = "missing_link"
 
-/** Records changed after the asked change number, oldest first; [next] is the one to ask from next. */
-data class PullPage(val records: List<RecordRows>, val next: Long, val more: Boolean)
+/** Records and things changed after the asked change number, oldest first; [next] is the one to ask from next. */
+data class PullPage(val records: List<RecordRows>, val next: Long, val more: Boolean, val things: List<ThingRow> = emptyList())
 
 /** The server answered [status]: 401 still signed out after a fresh token, 4xx a bug, 5xx worth a retry. */
 class SyncHttpException(val status: Int) : IOException("sync API answered $status")
@@ -46,8 +50,9 @@ class HttpSyncApi(
     private val idToken: suspend (forceRefresh: Boolean) -> String?,
 ) : SyncApi {
 
-    override suspend fun push(changes: List<RecordRows>): PushResult {
+    override suspend fun push(changes: List<RecordRows>, things: List<ThingRow>): PushResult {
         val body = JSONObject().put("changes", JSONArray(changes.map { it.toWire() }))
+        if (things.isNotEmpty()) body.put("things", JSONArray(things.map { it.toWire() }))
         val answer = post("/push", body)
         val refused = answer.getJSONArray("rejected")
         return PushResult(
@@ -62,10 +67,14 @@ class HttpSyncApi(
     override suspend fun pull(after: Long, limit: Int): PullPage {
         val answer = post("/pull", JSONObject().put("after", after).put("limit", limit))
         val records = answer.getJSONArray("records")
+        // A server from before the things sync sends none.
+        val things = answer.optJSONArray("things") ?: JSONArray()
         return PullPage(
             records = (0 until records.length()).map { recordRowsFromWire(records.getJSONObject(it)) },
             next = answer.getLong("next"),
             more = answer.getBoolean("more"),
+            // A kind this app doesn't know (a newer server's) is skipped.
+            things = (0 until things.length()).mapNotNull { thingRowFromWire(things.getJSONObject(it)) },
         )
     }
 

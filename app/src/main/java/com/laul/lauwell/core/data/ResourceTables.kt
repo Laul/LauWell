@@ -8,6 +8,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.laul.lauwell.core.thing.CareFacility
 import com.laul.lauwell.core.thing.CareProvider
@@ -21,6 +22,7 @@ import java.time.Instant
 // care_facility, care_provider, supplier. Each embeds the columns every thing has and the Resources family's, then
 // adds its own. Same column names as Postgres; no user_id (the phone holds one person's data). Typed by the user:
 // every schema change needs a migration, and sign-out clears them with the records (RecordDao.clearUserData).
+// Synced like the records (EntrySync): each save queues the thing in `thing_outbox`.
 
 @Entity(tableName = "care_facility")
 data class CareFacilityEntity(
@@ -58,25 +60,102 @@ data class SupplierEntity(
  * not used anymore stay in them, with their tag (pickers filter them: `pickerOptions`).
  */
 @Dao
-interface ResourceDao {
+abstract class ResourceDao {
 
     @Query("SELECT * FROM care_facility WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE")
-    fun facilities(): Flow<List<CareFacilityEntity>>
+    abstract fun facilities(): Flow<List<CareFacilityEntity>>
 
     @Query("SELECT * FROM care_provider WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE")
-    fun providers(): Flow<List<CareProviderEntity>>
+    abstract fun providers(): Flow<List<CareProviderEntity>>
 
     @Query("SELECT * FROM supplier WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE")
-    fun suppliers(): Flow<List<SupplierEntity>>
+    abstract fun suppliers(): Flow<List<SupplierEntity>>
+
+    /** Creates or replaces it and queues it for the sync, in one transaction. */
+    @Transaction
+    open suspend fun save(facility: CareFacilityEntity) {
+        upsert(facility)
+        enqueue(facility.id, ThingKind.CareFacility)
+    }
+
+    @Transaction
+    open suspend fun save(provider: CareProviderEntity) {
+        upsert(provider)
+        enqueue(provider.id, ThingKind.CareProvider)
+    }
+
+    @Transaction
+    open suspend fun save(supplier: SupplierEntity) {
+        upsert(supplier)
+        enqueue(supplier.id, ThingKind.Supplier)
+    }
 
     @Upsert
-    suspend fun save(facility: CareFacilityEntity)
+    protected abstract suspend fun upsert(facility: CareFacilityEntity)
 
     @Upsert
-    suspend fun save(provider: CareProviderEntity)
+    protected abstract suspend fun upsert(provider: CareProviderEntity)
 
     @Upsert
-    suspend fun save(supplier: SupplierEntity)
+    protected abstract suspend fun upsert(supplier: SupplierEntity)
+
+    @Query("INSERT OR IGNORE INTO thing_outbox (thing_id, kind, version) VALUES (:id, :kind, 0)")
+    protected abstract suspend fun addToOutbox(id: String, kind: String)
+
+    // Two statements, not an UPSERT: Android 8-10 ship SQLite older than 3.24 (as RecordDao's outbox).
+    @Query("UPDATE thing_outbox SET version = version + 1, refused = NULL WHERE thing_id = :id")
+    protected abstract suspend fun bumpOutbox(id: String)
+
+    private suspend fun enqueue(id: String, kind: ThingKind) {
+        addToOutbox(id, kind.table)
+        bumpOutbox(id)
+    }
+}
+
+/** The thing tables the sync knows, by their table name (the API's `kind`). Order: a provider points at a facility. */
+enum class ThingKind(val table: String) {
+    CareFacility("care_facility"),
+    CareProvider("care_provider"),
+    Supplier("supplier"),
+    ;
+
+    companion object {
+        fun fromTable(table: String): ThingKind? = entries.firstOrNull { it.table == table }
+    }
+}
+
+/**
+ * A thing waiting to be sent, like [OutboxEntity] for a record: [version] counts local changes so one made during
+ * a push is not lost, [refused] holds the server's reason for a change that will never pass as it is. [kind] is
+ * the [ThingKind.table] the thing lives in.
+ */
+@Entity(tableName = "thing_outbox")
+data class ThingOutboxEntity(
+    @PrimaryKey @ColumnInfo(name = "thing_id") val thingId: String,
+    val kind: String,
+    val version: Int,
+    val refused: String? = null,
+)
+
+/** One row of a thing table, as the sync sends and receives it. */
+sealed interface ThingRow {
+    val id: String
+    val kind: ThingKind
+
+    data class Facility(val entity: CareFacilityEntity) : ThingRow {
+        override val id get() = entity.id
+        override val kind get() = ThingKind.CareFacility
+    }
+
+    data class Provider(val entity: CareProviderEntity) : ThingRow {
+        override val id get() = entity.id
+        override val kind get() = ThingKind.CareProvider
+    }
+
+    data class Supply(val entity: SupplierEntity) : ThingRow {
+        override val id get() = entity.id
+        override val kind get() = ThingKind.Supplier
+    }
 }
 
 internal fun CareFacility.toEntity() = CareFacilityEntity(id.value, thingColumns(this), resourceColumns(this), department)

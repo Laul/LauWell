@@ -2,14 +2,18 @@
 // row-level security already limits them to the signed-in person.
 //
 // Wire format: a record with the Room / Postgres column names, times in epoch milliseconds, its numbers as
-// { quantity_key: value } and its links as [{ to_id, relation }]:
-//   push { changes: [record…] }   → { accepted: [id…], rejected: [{ id, reason }…] }
-//   pull { after, limit? }        → { records: [record + change_seq…], next, more }
+// { quantity_key: value } and its links as [{ to_id, relation }]; a thing (a row of a catalogue: care_facility,
+// care_provider, supplier) with its table as `kind`, its columns by name, times in epoch milliseconds and a
+// supplier's supplies as a list of keys:
+//   push { changes: [record…], things?: [thing…] } → { accepted: [id…], rejected: [{ id, reason }…] }
+//   pull { after, limit? } → { records: [record + change_seq…], things: [thing + change_seq…], next, more }
+// Records and things share one change number (app.change_seq), so one cursor covers both; a page holds the
+// `limit` oldest changes of either. `things` is optional on push, so a phone from before it still syncs.
 // time_set false: the user gave a day but no time; time_utc is 00:00 of that day. Optional on push (true when
 // absent: a client from before migration 0002 always had a real time).
 //
-// Latest edit wins: a change applies when its last moment (recorded, edited or deleted) is at least the stored
-// one's, so a resent change applies again and an older one is accepted but dropped. A deletion is final: a later
+// Latest edit wins: a change applies when its last moment (recorded or created, edited, deleted) is at least the
+// stored one's, so a resent change applies again and an older one is accepted but dropped. A deletion is final: a later
 // edit doesn't bring the record back.
 
 export const MAX_CHANGES = 500;
@@ -39,6 +43,25 @@ const FIELDS = {
   note: isOptional((v) => typeof v === 'string'),
   schema_version: isInt,
 };
+
+// The columns of each thing table, as on the wire, with their check. Every thing has the first block, a Resources
+// catalogue the second (0003_resources.sql).
+const text = isOptional((v) => typeof v === 'string');
+const time = isOptional(isInt);
+const THING = { id: isId, name: isText, note: text, created_at: isInt, edited_at: time, not_used_since: time, deleted_at: time };
+const RESOURCE = { type: text, address: text, phone: text, website: text, contact_person: text };
+const THINGS = {
+  care_facility: { ...THING, ...RESOURCE, department: text },
+  care_provider: { ...THING, ...RESOURCE, specialty: text, works_at_id: isOptional(isId) },
+  supplier: { ...THING, ...RESOURCE, supplies: (v) => Array.isArray(v) && v.every(isText) },
+};
+const TIMES = new Set(['created_at', 'edited_at', 'not_used_since', 'deleted_at']);
+
+/** Whether `thing` has the wire format of its `kind`; the database checks the rest (supplies keys, links). */
+function thingWellFormed(thing) {
+  const fields = Object.hasOwn(THINGS, thing?.kind ?? '') ? THINGS[thing.kind] : undefined;
+  return fields !== undefined && Object.entries(fields).every(([name, check]) => check(thing[name]));
+}
 
 /** Whether `change` has the wire format; the database checks the rest (shape and source names, ranges). */
 function wellFormed(change) {
@@ -95,52 +118,102 @@ async function apply(tx, c) {
   return true;
 }
 
-/** Applies each change on its own (a savepoint each), so one refused change doesn't hold back the others. */
+/** The upsert of one thing table: latest edit wins and a deletion is final, as for records. */
+function thingUpsert(kind) {
+  const columns = Object.keys(THINGS[kind]);
+  const values = columns.map((c, i) => (TIMES.has(c) ? toTime(i + 1) : c === 'supplies' ? `$${i + 1}::text[]` : `$${i + 1}`));
+  const updates = columns.filter((c) => c !== 'id')
+    .map((c) => (c === 'deleted_at' ? 'deleted_at = coalesce(t.deleted_at, excluded.deleted_at)' : `${c} = excluded.${c}`));
+  return `
+    INSERT INTO ${kind} AS t (${columns.join(', ')}) VALUES (${values.join(', ')})
+    ON CONFLICT (id) DO UPDATE SET ${updates.join(', ')}
+    WHERE greatest(excluded.created_at, excluded.edited_at, excluded.deleted_at)
+       >= greatest(t.created_at, t.edited_at, t.deleted_at)
+    RETURNING id`;
+}
+const THING_UPSERTS = Object.fromEntries(Object.keys(THINGS).map((kind) => [kind, thingUpsert(kind)]));
+
+async function applyThing(tx, thing) {
+  const params = Object.keys(THINGS[thing.kind]).map((c) => thing[c] ?? (c === 'supplies' ? [] : null));
+  await tx.query(THING_UPSERTS[thing.kind], params);
+}
+
+/**
+ * Applies each thing, then each change, on its own (a savepoint each), so one refused doesn't hold back the
+ * others. Things first: an act may point at a thing sent in the same push.
+ */
 export async function push(tx, body) {
   const changes = body?.changes;
+  const things = body?.things ?? [];
   if (!Array.isArray(changes)) throw new BadRequest('changes must be a list');
-  if (changes.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} changes per push`);
+  if (!Array.isArray(things)) throw new BadRequest('things must be a list');
+  if (changes.length + things.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} changes per push`);
 
   const accepted = [];
   const rejected = [];
-  for (const change of changes) {
-    if (!wellFormed(change)) {
-      rejected.push({ id: isId(change?.id) ? change.id : null, reason: 'invalid' });
-      continue;
+  const each = async (items, isWellFormed, applyOne) => {
+    for (const item of items) {
+      if (!isWellFormed(item)) {
+        rejected.push({ id: isId(item?.id) ? item.id : null, reason: 'invalid' });
+        continue;
+      }
+      await tx.query('SAVEPOINT change');
+      try {
+        await applyOne(tx, item);
+        await tx.query('RELEASE SAVEPOINT change');
+        accepted.push(item.id);
+      } catch (error) {
+        const reason = reasonOf(error);
+        if (!reason) throw error;
+        await tx.query('ROLLBACK TO SAVEPOINT change');
+        rejected.push({ id: item.id, reason });
+      }
     }
-    await tx.query('SAVEPOINT change');
-    try {
-      await apply(tx, change);
-      await tx.query('RELEASE SAVEPOINT change');
-      accepted.push(change.id);
-    } catch (error) {
-      const reason = reasonOf(error);
-      if (!reason) throw error;
-      await tx.query('ROLLBACK TO SAVEPOINT change');
-      rejected.push({ id: change.id, reason });
-    }
-  }
+  };
+  await each(things, thingWellFormed, applyThing);
+  await each(changes, wellFormed, apply);
   return { accepted, rejected };
 }
 
 const ms = (column) => `(extract(epoch FROM ${column}) * 1000)::bigint AS ${column}`;
 
-const PULL = `
+const PULL_RECORDS = `
   SELECT id, metric_id, shape, ${ms('time_utc')}, time_set, ${ms('end_time_utc')}, zone_offset_s, source, ${ms('recorded_at')},
          ${ms('edited_at')}, ${ms('deleted_at')}, note, schema_version, change_seq
   FROM record WHERE change_seq > $1 ORDER BY change_seq LIMIT $2`;
 
 const num = (v) => (v == null ? null : Number(v));
 
-/** The records changed after change number `after`, oldest change first, with their values and links. */
+const THING_PULLS = Object.fromEntries(Object.entries(THINGS).map(([kind, fields]) => {
+  const columns = Object.keys(fields).map((c) => (TIMES.has(c) ? ms(c) : c));
+  return [kind, `SELECT ${columns.join(', ')}, change_seq FROM ${kind} WHERE change_seq > $1 ORDER BY change_seq LIMIT $2`];
+}));
+
+/**
+ * The records and things changed after change number `after`, oldest change first: the `limit` oldest changes
+ * of every table together. Records come with their values and links.
+ */
 export async function pull(tx, body) {
   const after = body?.after ?? 0;
   const limit = body?.limit ?? MAX_PULL;
   if (!isInt(after) || after < 0) throw new BadRequest('after must be a change number');
   if (!isInt(limit) || limit < 1 || limit > MAX_PULL) throw new BadRequest(`limit must be 1 to ${MAX_PULL}`);
 
-  const { rows } = await tx.query(PULL, [after, limit]);
-  const records = rows.map((r) => ({
+  const { rows } = await tx.query(PULL_RECORDS, [after, limit]);
+  const thingRows = [];
+  for (const [kind, sql] of Object.entries(THING_PULLS)) {
+    thingRows.push(...(await tx.query(sql, [after, limit])).rows.map((t) => ({ kind, ...t })));
+  }
+  const seqs = [...rows, ...thingRows].map((r) => num(r.change_seq)).sort((a, b) => a - b).slice(0, limit);
+  const last = seqs.at(-1) ?? after;
+  const inPage = (r) => num(r.change_seq) <= last;
+
+  const things = thingRows.filter(inPage).sort((a, b) => num(a.change_seq) - num(b.change_seq)).map((t) => {
+    const thing = { ...t, change_seq: num(t.change_seq) };
+    for (const c of TIMES) thing[c] = num(t[c]);
+    return thing;
+  });
+  const records = rows.filter(inPage).map((r) => ({
     ...r,
     time_utc: num(r.time_utc),
     end_time_utc: num(r.end_time_utc),
@@ -160,5 +233,5 @@ export async function pull(tx, body) {
       'SELECT from_id, to_id, relation FROM record_link WHERE from_id = ANY($1::uuid[]) ORDER BY to_id, relation', [ids]);
     for (const l of links.rows) byId.get(l.from_id).links.push({ to_id: l.to_id, relation: l.relation });
   }
-  return { records, next: records.at(-1)?.change_seq ?? after, more: records.length === limit };
+  return { records, things, next: last, more: seqs.length === limit };
 }

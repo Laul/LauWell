@@ -192,16 +192,56 @@ abstract class RecordDao {
     @Query("SELECT record_id FROM outbox")
     protected abstract suspend fun outboxIds(): List<String>
 
-    /** Changes waiting to be sent (refused ones left out). */
-    @Query("SELECT count(*) FROM outbox WHERE refused IS NULL")
+    // Things (ResourceTables): their own outbox, the same rules.
+
+    /** Things waiting to be sent, in the order first queued; refused ones left out until edited again. */
+    @Query("SELECT * FROM thing_outbox WHERE refused IS NULL ORDER BY rowid")
+    abstract suspend fun queuedThings(): List<ThingOutboxEntity>
+
+    @Query("SELECT * FROM care_facility WHERE id IN (:ids)")
+    protected abstract suspend fun facilities(ids: List<String>): List<CareFacilityEntity>
+
+    @Query("SELECT * FROM care_provider WHERE id IN (:ids)")
+    protected abstract suspend fun providers(ids: List<String>): List<CareProviderEntity>
+
+    @Query("SELECT * FROM supplier WHERE id IN (:ids)")
+    protected abstract suspend fun suppliers(ids: List<String>): List<SupplierEntity>
+
+    /** The rows of the things [ids] (any kind), in no particular order. */
+    @Transaction
+    open suspend fun thingRows(ids: List<String>): List<ThingRow> =
+        facilities(ids).map(ThingRow::Facility) + providers(ids).map(ThingRow::Provider) + suppliers(ids).map(ThingRow::Supply)
+
+    /** The server has thing [id] as of [version]; a later edit, queued meanwhile, stays. */
+    @Query("DELETE FROM thing_outbox WHERE thing_id = :id AND version = :version")
+    abstract suspend fun thingSent(id: String, version: Int)
+
+    /** The server refused thing [id] as of [version] for [reason]; kept, not resent until edited again. */
+    @Query("UPDATE thing_outbox SET refused = :reason WHERE thing_id = :id AND version = :version")
+    abstract suspend fun thingRefused(id: String, version: Int, reason: String)
+
+    @Query("SELECT thing_id FROM thing_outbox")
+    protected abstract suspend fun thingOutboxIds(): List<String>
+
+    @Upsert
+    protected abstract suspend fun upsertFacility(facility: CareFacilityEntity)
+
+    @Upsert
+    protected abstract suspend fun upsertProvider(provider: CareProviderEntity)
+
+    @Upsert
+    protected abstract suspend fun upsertSupplier(supplier: SupplierEntity)
+
+    /** Changes waiting to be sent, records and things (refused ones left out). */
+    @Query("SELECT (SELECT count(*) FROM outbox WHERE refused IS NULL) + (SELECT count(*) FROM thing_outbox WHERE refused IS NULL)")
     abstract fun waitingCount(): Flow<Int>
 
     /** Changes the server refused, kept until edited again. */
-    @Query("SELECT count(*) FROM outbox WHERE refused IS NOT NULL")
+    @Query("SELECT (SELECT count(*) FROM outbox WHERE refused IS NOT NULL) + (SELECT count(*) FROM thing_outbox WHERE refused IS NOT NULL)")
     abstract fun refusedCount(): Flow<Int>
 
-    /** Changes not on the server, waiting or refused: lost if the local tables are cleared now. */
-    @Query("SELECT count(*) FROM outbox")
+    /** Changes not on the server, records and things, waiting or refused: lost if the local tables are cleared now. */
+    @Query("SELECT (SELECT count(*) FROM outbox) + (SELECT count(*) FROM thing_outbox)")
     abstract suspend fun unsentCount(): Int
 
     @Query("DELETE FROM record_link")
@@ -215,6 +255,9 @@ abstract class RecordDao {
 
     @Query("DELETE FROM outbox")
     protected abstract suspend fun clearOutbox()
+
+    @Query("DELETE FROM thing_outbox")
+    protected abstract suspend fun clearThingOutbox()
 
     @Query("DELETE FROM sync_cursor")
     protected abstract suspend fun clearCursors()
@@ -242,6 +285,7 @@ abstract class RecordDao {
         clearFacilities()
         clearSuppliers()
         clearOutbox()
+        clearThingOutbox()
         clearCursors()
     }
 
@@ -255,12 +299,21 @@ abstract class RecordDao {
     abstract suspend fun setCursor(cursor: SyncCursorEntity)
 
     /**
-     * Writes records pulled from the server, all in one transaction with the new [cursor]: every record
-     * first, then values and links, so a link to a record later in the pull finds it. A record that still
-     * waits in the outbox keeps the local edit; the server settles it when that edit is sent.
+     * Writes what was pulled from the server, all in one transaction with the new [cursor]: the things first, by
+     * kind (a provider after the facility it works at), so an act pointing at one finds it; then every record,
+     * then values and links, so a link to a record later in the pull finds it. A record or thing that still waits
+     * in its outbox keeps the local edit; the server settles it when that edit is sent.
      */
     @Transaction
-    open suspend fun applyPulled(pulled: List<RecordRows>, cursor: SyncCursorEntity) {
+    open suspend fun applyPulled(pulled: List<RecordRows>, things: List<ThingRow>, cursor: SyncCursorEntity) {
+        val waitingThings = thingOutboxIds().toSet()
+        things.filter { it.id !in waitingThings }.sortedBy { it.kind.ordinal }.forEach {
+            when (it) {
+                is ThingRow.Facility -> upsertFacility(it.entity)
+                is ThingRow.Provider -> upsertProvider(it.entity)
+                is ThingRow.Supply -> upsertSupplier(it.entity)
+            }
+        }
         val waiting = outboxIds().toSet()
         val incoming = pulled.filter { it.record.id !in waiting }
         incoming.forEach { upsertRecord(it.record) }

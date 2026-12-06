@@ -1,9 +1,16 @@
 package com.laul.lauwell.core.sync
 
+import com.laul.lauwell.core.data.CareFacilityEntity
+import com.laul.lauwell.core.data.CareProviderEntity
 import com.laul.lauwell.core.data.RecordEntity
 import com.laul.lauwell.core.data.RecordLinkEntity
 import com.laul.lauwell.core.data.RecordRows
 import com.laul.lauwell.core.data.RecordValueEntity
+import com.laul.lauwell.core.data.ResourceColumns
+import com.laul.lauwell.core.data.SupplierEntity
+import com.laul.lauwell.core.data.ThingColumns
+import com.laul.lauwell.core.data.ThingKind
+import com.laul.lauwell.core.data.ThingRow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,3 +65,67 @@ internal fun recordRowsFromWire(json: JSONObject): RecordRows {
 }
 
 private fun JSONObject.longOrNull(name: String): Long? = if (isNull(name)) null else getLong(name)
+
+// A thing: its table as `kind`, its columns by name, times in epoch milliseconds, a supplier's supplies as a list
+// of keys (Room keeps them comma-separated, Postgres as text[]).
+
+internal fun ThingRow.toWire(): JSONObject {
+    val json = JSONObject().put("kind", kind.table).put("id", id)
+    val (thing, resource) = when (this) {
+        is ThingRow.Facility -> entity.thing to entity.resource
+        is ThingRow.Provider -> entity.thing to entity.resource
+        is ThingRow.Supply -> entity.thing to entity.resource
+    }
+    json.put("name", thing.name)
+        .put("note", thing.note.orNull())
+        .put("created_at", thing.createdAt)
+        .put("edited_at", thing.editedAt.orNull())
+        .put("not_used_since", thing.notUsedSince.orNull())
+        .put("deleted_at", thing.deletedAt.orNull())
+        .put("type", resource.type.orNull())
+        .put("address", resource.address.orNull())
+        .put("phone", resource.phone.orNull())
+        .put("website", resource.website.orNull())
+        .put("contact_person", resource.contactPerson.orNull())
+    when (this) {
+        is ThingRow.Facility -> json.put("department", entity.department.orNull())
+        is ThingRow.Provider -> json.put("specialty", entity.specialty.orNull()).put("works_at_id", entity.worksAtId.orNull())
+        is ThingRow.Supply -> json.put("supplies", JSONArray(entity.supplies.split(",").filter { it.isNotBlank() }))
+    }
+    return json
+}
+
+/** A pulled thing as a row, or null for a kind this app doesn't know. Throws [org.json.JSONException] on a malformed one. */
+internal fun thingRowFromWire(json: JSONObject): ThingRow? {
+    val kind = ThingKind.fromTable(json.getString("kind")) ?: return null
+    val id = json.getString("id")
+    val thing = ThingColumns(
+        name = json.getString("name"),
+        note = json.stringOrNull("note"),
+        createdAt = json.getLong("created_at"),
+        editedAt = json.longOrNull("edited_at"),
+        notUsedSince = json.longOrNull("not_used_since"),
+        deletedAt = json.longOrNull("deleted_at"),
+    )
+    val resource = ResourceColumns(
+        type = json.stringOrNull("type"),
+        address = json.stringOrNull("address"),
+        phone = json.stringOrNull("phone"),
+        website = json.stringOrNull("website"),
+        contactPerson = json.stringOrNull("contact_person"),
+    )
+    return when (kind) {
+        ThingKind.CareFacility -> ThingRow.Facility(CareFacilityEntity(id, thing, resource, json.stringOrNull("department")))
+        ThingKind.CareProvider -> ThingRow.Provider(
+            CareProviderEntity(id, thing, resource, json.stringOrNull("specialty"), json.stringOrNull("works_at_id")),
+        )
+        ThingKind.Supplier -> {
+            val supplies = json.optJSONArray("supplies") ?: JSONArray()
+            ThingRow.Supply(SupplierEntity(id, thing, resource, (0 until supplies.length()).joinToString(",") { supplies.getString(it) }))
+        }
+    }
+}
+
+private fun JSONObject.stringOrNull(name: String): String? = if (isNull(name)) null else getString(name)
+
+private fun Any?.orNull(): Any = this ?: JSONObject.NULL

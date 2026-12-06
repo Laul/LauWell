@@ -4,7 +4,7 @@
 single source of truth (2026-11-04), our own user key (2026-11-06), and the Shared foundation review (2026-11-07, see
 `../shared-foundation.md`). Status: sections 1 and 3 built (`backend/db/migrations/0001_initial.sql`, on Neon since
 2026-11-11, synced from the phone; `0002_record_time_set.sql` adds `record.time_set`, 2026-11-28); in section 4 the Resources
-tables (`0003_resources.sql`, 2026-12-01, on the phone too, not synced yet); the rest is a proposal (Planning: M9). This file is the
+tables (`0003_resources.sql`, 2026-12-01, on the phone too, synced since 2026-12-05); the rest is a proposal (Planning: M9). This file is the
 editable reference: change a table here first, then `schema-er.mmd` and the rendered page.*
 
 How to read the tables:
@@ -191,8 +191,9 @@ Family columns, on each Resources table:
 | website | text | |
 | contact_person | text | |
 
-**Built** 2026-12-01 (`0003_resources.sql`; Room version 7, `core.data.ResourceTables`). Not synced between the phone
-and Postgres yet (Planning: *Sync the catalogues of things*).
+**Built** 2026-12-01 (`0003_resources.sql`; Room version 7, `core.data.ResourceTables`). Synced since 2026-12-05 (Room
+version 8): each save queues the thing in `thing_outbox`; push and pull carry things beside the records (`things`, with
+their table as `kind`), on the same change numbers; latest edit wins and a deletion is final, as for records.
 
 | Table | Own columns | Comes with task |
 |---|---|---|
@@ -224,6 +225,7 @@ count + picked up − taken), *Ostomy Wear Time* (between two appliance changes)
 |---|---|
 | `sync_state` | Health Connect's changes token and the upload position per metric |
 | `outbox` | entries written on the phone and not yet sent to Postgres |
+| `thing_outbox` | the same for things (catalogue rows), with the table each lives in |
 
 ## Settled in review (2026-11-07)
 

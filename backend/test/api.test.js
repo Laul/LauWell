@@ -18,6 +18,7 @@ beforeEach(async () => {
 
 const runAs = (uid, fn) => inRequest(db, uid, fn);
 const pushAs = (uid, ...changes) => runAs(uid, (tx) => push(tx, { changes }));
+const pushThings = (uid, ...things) => runAs(uid, (tx) => push(tx, { changes: [], things }));
 const pullAs = (uid, body = {}) => runAs(uid, (tx) => pull(tx, body));
 
 const T = Date.parse('2026-11-09T13:30:00.123Z');
@@ -50,7 +51,7 @@ test('what one phone pushes, another pulls back unchanged', async () => {
   assert.deepEqual(records.map(({ change_seq, ...r }) => r), [encounter, entry]);
   assert.equal(next, records[1].change_seq);
   assert.equal(more, false);
-  assert.deepEqual(await pullAs('alice', { after: next }), { records: [], next, more: false });
+  assert.deepEqual(await pullAs('alice', { after: next }), { records: [], things: [], next, more: false });
 });
 
 test('an untimed entry keeps time_set false; a change without it counts as timed', async () => {
@@ -176,4 +177,94 @@ test('the API answers only signed-in POSTs on its two routes', async () => {
   assert.equal(pulled.code, 200);
   assert.deepEqual(pulled.body.records.map((r) => r.id), [entry.id]);
   assert.deepEqual((await call('/pull', { token: 'valid:bob' })).body.records, []);
+});
+
+// Things (the catalogues) -------------------------------------------------------------------------------------
+
+const thing = (kind, fields = {}) => ({
+  kind,
+  id: randomUUID(),
+  name: 'CHUM',
+  note: null,
+  created_at: T,
+  edited_at: null,
+  not_used_since: null,
+  deleted_at: null,
+  type: 'Hospital',
+  address: null,
+  phone: null,
+  website: null,
+  contact_person: null,
+  ...{ care_facility: { department: null }, care_provider: { specialty: null, works_at_id: null }, supplier: { supplies: [] } }[kind],
+  ...fields,
+});
+
+test('things pushed by one phone are pulled back unchanged, with the records, in change order', async () => {
+  const chum = thing('care_facility', { department: 'Gastroenterology', phone: '514 890-8000' });
+  const doctor = thing('care_provider', { name: 'Dr Tremblay', specialty: 'Gastroenterology', works_at_id: chum.id });
+  const pharmacy = thing('supplier', { name: 'Pharmaprix', supplies: ['medication', 'ostomy'], not_used_since: T + 5 });
+  const entry = mood();
+  assert.deepEqual(
+    await runAs('alice', (tx) => push(tx, { changes: [entry], things: [chum, doctor, pharmacy] })),
+    { accepted: [chum.id, doctor.id, pharmacy.id, entry.id], rejected: [] },
+  );
+
+  const { records, things, next, more } = await pullAs('alice');
+  assert.deepEqual(things.map(({ change_seq, ...t }) => t), [chum, doctor, pharmacy]);
+  assert.deepEqual(records.map((r) => r.id), [entry.id]);
+  assert.equal(next, records[0].change_seq);
+  assert.equal(more, false);
+});
+
+test('a page holds the oldest changes of records and things together', async () => {
+  const a = thing('care_facility');
+  await pushThings('alice', a);
+  const entry = mood();
+  await pushAs('alice', entry);
+  const b = thing('supplier');
+  await pushThings('alice', b);
+
+  const first = await pullAs('alice', { limit: 2 });
+  assert.deepEqual([first.things.map((t) => t.id), first.records.map((r) => r.id), first.more], [[a.id], [entry.id], true]);
+  const second = await pullAs('alice', { after: first.next, limit: 2 });
+  assert.deepEqual([second.things.map((t) => t.id), second.records, second.more], [[b.id], [], false]);
+});
+
+test('for things too, the latest edit wins and a deletion is final', async () => {
+  const chum = thing('care_facility');
+  await pushThings('alice', chum);
+  await pushThings('alice', { ...chum, name: 'CHUM, pavilion D', edited_at: T + 120_000 });
+  assert.deepEqual(await pushThings('alice', { ...chum, name: 'Older', edited_at: T + 60_000 }), { accepted: [chum.id], rejected: [] });
+  assert.equal((await pullAs('alice')).things[0].name, 'CHUM, pavilion D');
+
+  await pushThings('alice', { ...chum, deleted_at: T + 180_000 });
+  await pushThings('alice', { ...chum, edited_at: T + 240_000 });
+  assert.equal((await pullAs('alice')).things[0].deleted_at, T + 180_000);
+});
+
+test('a refused thing says why; a provider waits for the facility it works at', async () => {
+  const alices = thing('supplier');
+  await pushThings('alice', alices);
+  const chum = thing('care_facility');
+  const doctor = thing('care_provider', { works_at_id: chum.id });
+
+  const result = await pushThings('bob',
+    thing('supplier', { supplies: ['groceries'] }),
+    thing('pharmacy'),
+    thing('care_facility', { name: '' }),
+    { ...alices, edited_at: T + 1 },
+    doctor);
+  assert.deepEqual(result.accepted, []);
+  assert.deepEqual(result.rejected.map((r) => r.reason), ['invalid', 'invalid', 'invalid', 'not_yours', 'missing_link']);
+
+  assert.deepEqual((await pushThings('bob', chum, doctor)).rejected, []);
+  assert.deepEqual((await pullAs('alice')).things.map((t) => t.id), [alices.id]);
+});
+
+test('a push counts things and changes together against the limit', async () => {
+  await assert.rejects(
+    runAs('alice', (tx) => push(tx, { changes: Array(300).fill(mood()), things: Array(201).fill(thing('supplier')) })),
+    /at most 500/,
+  );
+  await assert.rejects(runAs('alice', (tx) => push(tx, { changes: [], things: 'x' })), /things must be a list/);
 });

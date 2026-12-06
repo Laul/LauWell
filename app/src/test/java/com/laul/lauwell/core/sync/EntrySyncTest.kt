@@ -4,11 +4,16 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.auth.Session
+import com.laul.lauwell.core.data.CareFacilityEntity
+import com.laul.lauwell.core.data.CareProviderEntity
 import com.laul.lauwell.core.data.LauWellDatabase
 import com.laul.lauwell.core.data.RecordEntity
 import com.laul.lauwell.core.data.RecordLinkEntity
 import com.laul.lauwell.core.data.RecordRows
 import com.laul.lauwell.core.data.RecordValueEntity
+import com.laul.lauwell.core.data.ResourceColumns
+import com.laul.lauwell.core.data.ThingColumns
+import com.laul.lauwell.core.data.ThingRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -47,6 +52,14 @@ class EntrySyncTest {
             values = listOf(RecordValueEntity(id, "value", value)),
             links = links.map { RecordLinkEntity(id, it, "recorded_during") },
         )
+
+    private val things = db.resourceDao()
+
+    private fun facility(name: String = "CHUM", id: String = UUID.randomUUID().toString(), edited: Long? = null) =
+        CareFacilityEntity(id, ThingColumns(name = name, createdAt = T, editedAt = edited), ResourceColumns(type = "Hospital"))
+
+    private fun provider(worksAt: String?, id: String = UUID.randomUUID().toString()) =
+        CareProviderEntity(id, ThingColumns(name = "Dr Tremblay", createdAt = T), ResourceColumns(), worksAtId = worksAt)
 
     private fun localMoods() = runBlocking { dao.records("mood", 0, Long.MAX_VALUE).first() }
 
@@ -207,9 +220,67 @@ class EntrySyncTest {
         assertEquals(listOf(entry.record.id), localMoods().map { it.record.id })
     }
 
-    /** Keeps records like the API: numbers each change, refuses on demand, pages pulls. */
+    @Test
+    fun `things are sent before the records, then their outbox is empty`() = runBlocking {
+        val chum = facility()
+        dao.save(mood())
+        things.save(chum)
+        things.save(provider(worksAt = chum.id))
+
+        assertEquals(EntrySync.Outcome.Synced(sent = 3, refused = 0, received = 3), sync.run())
+        assertEquals(2, server.things.size)
+        assertEquals(listOf(chum.id), server.pushed.first().take(1))
+        assertTrue(dao.queuedThings().isEmpty())
+        assertEquals(0, sync.unsent())
+    }
+
+    @Test
+    fun `a provider refused for a missing facility stays queued, a refused thing is kept with its reason`() = runBlocking {
+        val chum = facility()
+        val doctor = provider(worksAt = chum.id)
+        things.save(chum)
+        things.save(doctor)
+        server.missing += chum.id
+        server.refuse[chum.id] = "invalid"
+
+        assertEquals(EntrySync.Outcome.Synced(sent = 0, refused = 1, received = 0), sync.run())
+        assertEquals(listOf(doctor.id), dao.queuedThings().map { it.thingId })
+        assertEquals(EntrySyncStatus(waiting = 1, refused = 1, syncedAt = Instant.ofEpochMilli(now)), sync.status().first())
+        assertEquals(2, sync.unsent())
+    }
+
+    @Test
+    fun `things from another phone come down, a provider after the facility it works at`() = runBlocking {
+        val chum = facility()
+        val doctor = provider(worksAt = chum.id)
+        // The provider's change number comes first, as when the facility was edited later.
+        server.receive(ThingRow.Provider(doctor))
+        server.receive(ThingRow.Facility(chum))
+
+        assertEquals(EntrySync.Outcome.Synced(sent = 0, refused = 0, received = 2), sync.run())
+        assertEquals(listOf(chum), things.facilities().first())
+        assertEquals(listOf(doctor), things.providers().first())
+        assertTrue(dao.queuedThings().isEmpty())
+    }
+
+    @Test
+    fun `a pulled thing doesn't overwrite a local edit still waiting to be sent`() = runBlocking {
+        val chum = facility(name = "CHUM")
+        server.receive(ThingRow.Facility(chum))
+        sync.run()
+
+        things.save(chum.copy(thing = chum.thing.copy(name = "Mine", editedAt = T + 2)))
+        server.receive(ThingRow.Facility(chum.copy(thing = chum.thing.copy(name = "Theirs", editedAt = T + 1))))
+        server.refuse[chum.id] = MissingLink
+        sync.run()
+
+        assertEquals(listOf("Mine"), things.facilities().first().map { it.thing.name })
+    }
+
+    /** Keeps records and things like the API: numbers each change, refuses on demand, pages pulls. */
     private class FakeServer : SyncApi {
         val records = linkedMapOf<String, RecordRows>()
+        val things = linkedMapOf<String, ThingRow>()
         private val seqs = mutableMapOf<String, Long>()
         private var seq = 0L
         val pushed = mutableListOf<List<String>>()
@@ -223,11 +294,24 @@ class EntrySyncTest {
             seqs[rows.record.id] = ++seq
         }
 
-        override suspend fun push(changes: List<RecordRows>): PushResult {
-            pushed += changes.map { it.record.id }
+        fun receive(thing: ThingRow) {
+            things[thing.id] = thing
+            seqs[thing.id] = ++seq
+        }
+
+        override suspend fun push(changes: List<RecordRows>, things: List<ThingRow>): PushResult {
+            pushed += things.map { it.id } + changes.map { it.record.id }
             duringPush()
             val refused = mutableListOf<Refusal>()
             val accepted = mutableListOf<String>()
+            for (thing in things) {
+                val worksAt = (thing as? ThingRow.Provider)?.entity?.worksAtId
+                when {
+                    thing.id in refuse -> refused += Refusal(thing.id, refuse.getValue(thing.id))
+                    worksAt != null && worksAt in missing -> refused += Refusal(thing.id, MissingLink)
+                    else -> { receive(thing); accepted += thing.id }
+                }
+            }
             for (change in changes) {
                 val id = change.record.id
                 when {
@@ -242,7 +326,12 @@ class EntrySyncTest {
         override suspend fun pull(after: Long, limit: Int): PullPage {
             pulledFrom += after
             val changed = seqs.entries.filter { it.value > after }.sortedBy { it.value }.take(limit)
-            return PullPage(changed.map { records.getValue(it.key) }, changed.lastOrNull()?.value ?: after, changed.size == limit)
+            return PullPage(
+                records = changed.mapNotNull { records[it.key] },
+                next = changed.lastOrNull()?.value ?: after,
+                more = changed.size == limit,
+                things = changed.mapNotNull { things[it.key] },
+            )
         }
     }
 

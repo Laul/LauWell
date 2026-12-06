@@ -23,8 +23,8 @@ import java.util.UUID
 
 /**
  * [ResourceRepository] on the app's Room database. Like the records ([RoomRecordRepository]): writes return at
- * once and run on [scope], lists show only to the account the local tables belong to. Not synced to Postgres
- * yet (Planning: "Sync the catalogues of things"); sign-out clears them with the records. Never logs contents.
+ * once and run on [scope], lists show only to the account the local tables belong to. Each save is queued
+ * for the sync (EntrySync); sign-out clears them with the records. Never logs contents.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomResourceRepository(

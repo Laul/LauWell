@@ -17,7 +17,7 @@ flowchart TB
     VERIFY["<b>Token check</b><br/>Firebase ID token,<br/>firebase-admin verifyIdToken"]:::cloud
     MAP["<b>Request session</b><br/>one transaction per request as lauwell_api;<br/>app.begin_request maps the uid to users.id"]:::cloud
     WRITE["<b>Push</b><br/>upserts records with values and links,<br/>latest edit wins, deletion final;<br/>each change accepted or refused with a reason"]:::cloud
-    FEED["<b>Pull</b><br/>records with change_seq above<br/>the last one the phone saw, paged"]:::cloud
+    FEED["<b>Pull</b><br/>records and things with change_seq<br/>above the last one the phone saw, paged"]:::cloud
     RWRITE["<b>Readings writer</b><br/>upsert on the Health Connect record_id"]:::planned
   end
 

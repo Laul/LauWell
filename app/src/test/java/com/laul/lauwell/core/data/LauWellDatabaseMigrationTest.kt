@@ -103,6 +103,24 @@ class LauWellDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `7 to 8 adds the things outbox and queues the things already typed, facilities first`() {
+        helper.createDatabase(DB, 7).use { db ->
+            db.execSQL("INSERT INTO supplier (id, name, created_at, supplies) VALUES ('s1', 'Pharmaprix', 1, 'medication')")
+            db.execSQL("INSERT INTO care_facility (id, name, created_at) VALUES ('f1', 'CHUM', 1)")
+            db.execSQL("INSERT INTO care_provider (id, name, created_at, works_at_id) VALUES ('p1', 'Dr Tremblay', 1, 'f1')")
+        }
+        helper.runMigrationsAndValidate(DB, 8, true, LauWellDatabase_AutoMigration_7_8_Impl()).use { db ->
+            db.query("SELECT thing_id, kind, version, refused FROM thing_outbox ORDER BY rowid").use {
+                val rows = generateSequence { if (it.moveToNext()) listOf(it.getString(0), it.getString(1), it.getInt(2), it.isNull(3)) else null }.toList()
+                assertEquals(
+                    listOf(listOf("f1", "care_facility", 0, true), listOf("p1", "care_provider", 0, true), listOf("s1", "supplier", 0, true)),
+                    rows,
+                )
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }
