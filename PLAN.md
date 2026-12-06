@@ -62,6 +62,7 @@ commit `b4ea515`.)
 - **Manual vs device:** for a metric read from Health Connect that you also log, both count day by day, neither replaces the other: your readings join a mean (weighted by count), widen a min–max range (the device mean stays), add to a total. Writing them to Health Connect too comes later. → [Notion](https://app.notion.com/p/4249d84e94a1817cb209c041fc773037)
 - **Symptom ratings 0–10:** every symptom-type rating (fatigue, pain…) runs 0–10, 0 = no symptom, so "absent" is never confused with "not logged"; mood keeps its 1–5 faces. → [Notion](https://app.notion.com/p/41d9d84e94a181e08876f8867aeb722c)
 - **Planning structure:** one milestone per feature slice (Medication, Ostomy, Care foundations, Records & labs, Search/filter/sort…); statuses are Backlog, Not started, Next up, In progress, Paused, Done, Wont do, with *blocked* derived from `Blocked by` (the `Blocked?` column), not a status. → [Notion](https://app.notion.com/p/4259d84e94a181f9a9f4cb91611b31c1)
+- **Medication screens (folded phone):** Today gets a *Medications* section with a split check | arrow button (tap records at the scheduled time inside the ±1 h window, else a menu: scheduled time / now / another time / skip); Care › Medications = list with a dashed add row + detail + v2-B2 History (dots: teal on time, amber late, red outline skipped, grey not taken); add flow in 3 steps is an assumption. → [Notion](https://app.notion.com/p/42e9d84e94a181cc9532cfa3584dc85f)
 
 ## Milestones — archive (frozen 2026-10-23, tracked in Notion)
 

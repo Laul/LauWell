@@ -129,3 +129,9 @@ Backup of the Claude Design projects: every round's source canvas (.dc.html), th
 Teardown of existing health apps that fed the requirements.
 
 - Open: `docs/research/Review • Existing Health Apps.html`
+
+### Medication trackers review
+
+Open-source and closed medication apps (MedTimer, Dose, MediTrak, RxDroid, PillTime, MyTherapy, Bearable) compared with the Medication model.
+
+- Open: `docs/research/Medication trackers review.md`

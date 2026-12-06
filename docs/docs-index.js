@@ -77,6 +77,9 @@ const ENTRIES = [
   { name: 'TrackAid review', topic: 'Architecture', status: 'Done',
     main: 'research/TrackAid review.md',
     what: 'Lessons from the earlier TrackAid prototype; summarised in PLAN.md under Decisions.' },
+  { name: 'Medication trackers review', topic: 'Requirements and Specifications', status: 'Draft',
+    main: 'research/Medication trackers review.md',
+    what: 'Open-source and closed medication apps (MedTimer, Dose, MediTrak, RxDroid, PillTime, MyTherapy, Bearable) compared with the Medication model.' },
 ];
 
 const root = __dirname;
