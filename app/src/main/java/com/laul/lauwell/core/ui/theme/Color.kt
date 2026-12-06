@@ -17,6 +17,28 @@ import com.laul.lauwell.core.catalog.Category
 data class CategoryColor(val fg: Color, val tint: Color, val stroke: Color)
 
 /**
+ * How a scheduled medication dose went (decision "Medication screens", 2026-12-05): the History dots, the
+ * outcome on a Today row and in a timeline card. Light values from the locked folded-phone design
+ * (`docs/designs/final-medications-folded.html`); the dark ones are ours, the design has no dark boards yet.
+ *
+ * - [onTime]: the filled dot and the check: the Treatments `fg`, medication's category color.
+ * - [onTimeText]: "On time" beside the check, a deeper teal so the small text reads.
+ * - [late]: taken more than 1 h from the scheduled time: dot, clock, time and the "Now" menu line.
+ * - [skipped]: the outline of a skipped dose's dot (the "Skipped" label itself is `ink2`).
+ * - [pending]: the outline of a dose not taken yet; also the outline of a drawn pill.
+ * - [onFilled]: the check on the filled on-time disc of a Today row: white in both modes.
+ */
+@Immutable
+data class DoseColors(
+    val onTime: Color,
+    val onTimeText: Color,
+    val late: Color,
+    val skipped: Color,
+    val pending: Color,
+    val onFilled: Color,
+)
+
+/**
  * App color tokens from the locked design (direction 13b, "Vivid" palette: token sheet in the
  * later export, local `docs/design/Design • Global direction - v13b-02.html`; values recorded in
  * PLAN.md). Not modeled on Material3's ColorScheme: the primary is near-black [ink]/[accent], not a hue.
@@ -56,6 +78,8 @@ data class LauWellColors(
     val lineSoft: Color,
     /** Empty part of a progress track, e.g. a pinned tile's goal bar (`trackBg` in the design). */
     val trackBg: Color,
+    /** Medication dose outcomes: on time, late, skipped, not taken yet. */
+    val dose: DoseColors,
     val vitals: CategoryColor,
     val labs: CategoryColor,
     val medicalRecords: CategoryColor,
@@ -91,6 +115,14 @@ val LightLauWellColors = LauWellColors(
     panelLine = Color(0xFFE4E8EB),
     lineSoft = Color(0xFFD9DFE4),
     trackBg = Color(0xFFE6EAED),
+    dose = DoseColors(
+        onTime = Color(0xFF0095A5),
+        onTimeText = Color(0xFF00606B),
+        late = Color(0xFF8F4F00),
+        skipped = Color(0xFFD4312A),
+        pending = Color(0xFF9AA5AD),
+        onFilled = Color(0xFFFFFFFF),
+    ),
     vitals = CategoryColor(fg = Color(0xFFD4312A), tint = Color(0xFFFFD9D2), stroke = Color(0xFFFF998A)),
     labs = CategoryColor(fg = Color(0xFF8C51D9), tint = Color(0xFFE9DEFF), stroke = Color(0xFFCCA8FF)),
     medicalRecords = CategoryColor(fg = Color(0xFF0073E9), tint = Color(0xFFCFE7FF), stroke = Color(0xFF7DC1FF)),
@@ -114,6 +146,14 @@ val DarkLauWellColors = LauWellColors(
     panelLine = Color(0xFF262E35),
     lineSoft = Color(0xFF252D35),
     trackBg = Color(0xFF262E35),
+    dose = DoseColors(
+        onTime = Color(0xFF00D7E4),
+        onTimeText = Color(0xFF00D7E4),
+        late = Color(0xFFFFAE52),
+        skipped = Color(0xFFFF8474),
+        pending = Color(0xFF5E6A74),
+        onFilled = Color(0xFFFFFFFF),
+    ),
     vitals = CategoryColor(fg = Color(0xFFFF8474), tint = Color(0xFF3F1915), stroke = Color(0xFF932C25)),
     labs = CategoryColor(fg = Color(0xFFCA99FF), tint = Color(0xFF2B1F3F), stroke = Color(0xFF623E96)),
     medicalRecords = CategoryColor(fg = Color(0xFF60B9FF), tint = Color(0xFF102743), stroke = Color(0xFF0C54A0)),

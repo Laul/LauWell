@@ -189,3 +189,44 @@ private val SamplePharmacies = listOf(
     PickerOption("p2", "Pharmaprix Mont-Royal"),
     PickerOption("p3", "Familiprix Saint-Denis"),
 )
+
+@Preview(name = "Medication light", widthDp = 390, heightDp = 900)
+@Preview(name = "Medication dark", widthDp = 390, heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MedicationPreview() {
+    LauWellTheme {
+        // Design boards 1, 2, 4, 8 and 11 of docs/designs/final-medications-folded.html.
+        val spacing = LauWellTheme.spacing
+        val evening = java.time.LocalDateTime.of(2026, 12, 5, 20, 0)
+        val time = { h: Int, m: Int -> java.time.LocalTime.of(h, m) }
+        Column(
+            modifier = Modifier.fillMaxSize().background(LauWellTheme.colors.bg).padding(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
+                RecordDoseButton("Melatonin", evening, onChoice = {})
+                DoseOutcomeBadge(DoseState.OnTime, null)
+                DoseOutcomeBadge(DoseState.Late, time(21, 30))
+                DoseOutcomeBadge(DoseState.Skipped, null)
+            }
+            DoseMenu(scheduled = evening, now = evening.plusMinutes(95), onChoice = {})
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                PillShape.entries.forEachIndexed { i, shape ->
+                    PillTile(PillLook(shape, listOf(PillColor.Cream, PillColor.White, PillColor.Red, PillColor.Yellow)[i]))
+                }
+                PillTile(null)
+                PillTile(PillLook(PillShape.Tablet, PillColor.Cream), size = PillTileSize.Hero)
+                DoseState.entries.forEach { DoseDot(it) }
+            }
+            Section("Saturday 5 December") {
+                Column {
+                    DoseTimelineRow(time(8, 0), "Vitamin D", "1000 IU", DoseState.OnTime, time(8, 5), RailPosition.First)
+                    DoseTimelineRow(time(8, 0), "Pantoprazole", "40 mg", DoseState.Late, time(9, 20), RailPosition.Middle)
+                    DoseTimelineRow(time(20, 0), "Atorvastatin", "20 mg", DoseState.Skipped, null, RailPosition.Middle)
+                    DoseTimelineRow(time(20, 0), "Melatonin", "3 mg", DoseState.NotTaken, null, RailPosition.Middle, onLog = {})
+                    DoseTimelineRow(time(20, 0), "Iron", "300 mg", DoseState.Late, time(21, 30), RailPosition.Last)
+                }
+            }
+        }
+    }
+}
