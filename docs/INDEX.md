@@ -124,7 +124,7 @@ Backup of the Claude Design projects: every round's source canvas (.dc.html), th
 
 ### Medication screens, folded phone (final)
 
-The final medication boards (Fold closed, 390x844): Today section and recording menu, Care > Medications list, detail, end course, History timeline, add flow (option A, assumed). Static export from the Claude design canvas, 2026-12-05; iterations and unfolded proposals not included.
+The final medication boards (Fold closed, 390x844): Today section and recording menu, the Care main screen (four cards incl. Suppliers), Care > Medications list, detail, end course, History timeline, add flow (option A, assumed). Static export from the Claude design canvas, 2026-12-06; iterations and unfolded proposals not included.
 
 - Open: `docs/designs/final-medications-folded.html`
 

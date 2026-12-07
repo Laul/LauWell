@@ -73,7 +73,7 @@ const ENTRIES = [
     what: 'Backup of the Claude Design projects: every round\'s source canvas (.dc.html), the exports (screens, tokens, icons) and the v18 and v20 handoffs. The second zip is the separate LauWell Health Hub canvas.' },
   { name: 'Medication screens, folded phone (final)', topic: 'FrontEnd', status: 'In Progress',
     main: 'designs/final-medications-folded.html',
-    what: 'The final medication boards (Fold closed, 390x844): Today section and recording menu, Care > Medications list, detail, end course, History timeline, add flow (option A, assumed). Static export from the Claude design canvas, 2026-12-05; iterations and unfolded proposals not included.' },
+    what: 'The final medication boards (Fold closed, 390x844): Today section and recording menu, the Care main screen (four cards incl. Suppliers), Care > Medications list, detail, end course, History timeline, add flow (option A, assumed). Static export from the Claude design canvas, 2026-12-06; iterations and unfolded proposals not included.' },
   { name: 'Review of existing health apps', topic: 'Requirements and Specifications', status: 'Done',
     main: 'research/Review • Existing Health Apps.html',
     what: 'Teardown of existing health apps that fed the requirements.' },
