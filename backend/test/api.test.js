@@ -268,3 +268,33 @@ test('a push counts things and changes together against the limit', async () => 
   );
   await assert.rejects(runAs('alice', (tx) => push(tx, { changes: [], things: 'x' })), /things must be a list/);
 });
+
+test('a medication travels with its own columns, its look and where its facts came from', async () => {
+  const panto = {
+    kind: 'medication',
+    id: randomUUID(),
+    name: 'Pantoprazole',
+    note: null,
+    created_at: T,
+    edited_at: null,
+    not_used_since: null,
+    deleted_at: null,
+    brand: 'Tecta',
+    reference_code: '02267233',
+    form: 'Tablet, delayed release',
+    strength: '40 mg',
+    route: 'Oral',
+    active_ingredient: 'Pantoprazole magnesium',
+    atc_code: 'A02BC02',
+    pill_shape: 'oval',
+    pill_color: 'yellow',
+    source: 'lookup',
+    looked_up_at: T + 1,
+  };
+  const iron = { ...panto, id: randomUUID(), name: 'Iron', brand: null, reference_code: null, atc_code: null, source: 'manual', looked_up_at: null };
+  assert.deepEqual(await pushThings('alice', panto, iron), { accepted: [panto.id, iron.id], rejected: [] });
+  assert.deepEqual((await pullAs('alice')).things.map(({ change_seq, ...t }) => t), [panto, iron]);
+
+  const refused = await pushThings('alice', { ...panto, id: randomUUID(), source: 'guess' }, { ...panto, id: randomUUID(), source: null });
+  assert.deepEqual(refused.rejected.map((r) => r.reason), ['invalid', 'invalid']);
+});

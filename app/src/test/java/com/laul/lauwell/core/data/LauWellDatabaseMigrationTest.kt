@@ -121,6 +121,24 @@ class LauWellDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `8 to 9 adds medication and its courses, and keeps what was there`() {
+        helper.createDatabase(DB, 8).use { db ->
+            db.execSQL("INSERT INTO supplier (id, name, created_at, supplies) VALUES ('s1', 'Pharmaprix', 1, 'medication')")
+        }
+        helper.runMigrationsAndValidate(DB, 9, true).use { db ->
+            db.execSQL("INSERT INTO medication (id, name, created_at) VALUES ('m1', 'Iron', 1)")
+            db.query("SELECT source FROM medication").use {
+                it.moveToFirst()
+                assertEquals("manual", it.getString(0))
+            }
+            db.query("SELECT count(*) FROM supplier").use {
+                it.moveToFirst()
+                assertEquals(1, it.getInt(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }

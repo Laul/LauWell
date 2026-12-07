@@ -207,10 +207,14 @@ abstract class RecordDao {
     @Query("SELECT * FROM supplier WHERE id IN (:ids)")
     protected abstract suspend fun suppliers(ids: List<String>): List<SupplierEntity>
 
+    @Query("SELECT * FROM medication WHERE id IN (:ids)")
+    protected abstract suspend fun medications(ids: List<String>): List<MedicationEntity>
+
     /** The rows of the things [ids] (any kind), in no particular order. */
     @Transaction
     open suspend fun thingRows(ids: List<String>): List<ThingRow> =
-        facilities(ids).map(ThingRow::Facility) + providers(ids).map(ThingRow::Provider) + suppliers(ids).map(ThingRow::Supply)
+        facilities(ids).map(ThingRow::Facility) + providers(ids).map(ThingRow::Provider) + suppliers(ids).map(ThingRow::Supply) +
+            medications(ids).map(ThingRow::Medicine)
 
     /** The server has thing [id] as of [version]; a later edit, queued meanwhile, stays. */
     @Query("DELETE FROM thing_outbox WHERE thing_id = :id AND version = :version")
@@ -231,6 +235,9 @@ abstract class RecordDao {
 
     @Upsert
     protected abstract suspend fun upsertSupplier(supplier: SupplierEntity)
+
+    @Upsert
+    protected abstract suspend fun upsertMedication(medication: MedicationEntity)
 
     /** Changes waiting to be sent, records and things (refused ones left out). */
     @Query("SELECT (SELECT count(*) FROM outbox WHERE refused IS NULL) + (SELECT count(*) FROM thing_outbox WHERE refused IS NULL)")
@@ -272,6 +279,13 @@ abstract class RecordDao {
     @Query("DELETE FROM supplier")
     protected abstract suspend fun clearSuppliers()
 
+    // Courses before the medications they point at (MedicationTables).
+    @Query("DELETE FROM medication_course")
+    protected abstract suspend fun clearCourses()
+
+    @Query("DELETE FROM medication")
+    protected abstract suspend fun clearMedications()
+
     /**
      * Empties every table of what you log (records and the catalogues of things), and the sync's state, in
      * one transaction: on sign-out, so the next account starts clean and pulls its own entries from the server.
@@ -280,7 +294,9 @@ abstract class RecordDao {
     open suspend fun clearUserData() {
         clearLinks()
         clearValues()
+        clearCourses()
         clearRecords()
+        clearMedications()
         clearProviders()
         clearFacilities()
         clearSuppliers()
@@ -312,6 +328,7 @@ abstract class RecordDao {
                 is ThingRow.Facility -> upsertFacility(it.entity)
                 is ThingRow.Provider -> upsertProvider(it.entity)
                 is ThingRow.Supply -> upsertSupplier(it.entity)
+                is ThingRow.Medicine -> upsertMedication(it.entity)
             }
         }
         val waiting = outboxIds().toSet()

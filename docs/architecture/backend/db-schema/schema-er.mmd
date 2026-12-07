@@ -2,7 +2,8 @@
 %% (Neon Postgres as the single source of truth; own users + auth_identities tables) and the Shared foundation review of 2026-11-07
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
 %% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); CARE_FACILITY, CARE_PROVIDER and SUPPLIER
-%% built 2026-12-01 (0003_resources.sql); the rest is a proposal (Planning: M9).
+%% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE in Room only until
+%% the task "Sync the details of acts"; the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
 erDiagram
@@ -108,13 +109,19 @@ erDiagram
   }
 
   MEDICATION {
-    uuid id PK "Products family"
+    uuid id PK "Products family, built (0004)"
     text name
     text brand
     text reference_code "DIN"
     text form
-    text strength
+    text strength "as written: 40 mg"
+    text route
     text active_ingredient
+    text atc_code "WHO ATC; class derived"
+    text pill_shape "look, optional"
+    text pill_color
+    text source "manual, lookup"
+    timestamptz looked_up_at
     timestamptz not_used_since "Not used anymore; auto from courses"
   }
   OSTOMY_PRODUCT {
@@ -163,11 +170,16 @@ erDiagram
   }
 
   MEDICATION_COURSE {
-    uuid record_id PK,FK "Interval, end optional"
+    uuid record_id PK,FK "Interval, end optional; built in Room"
     uuid medication_id FK
-    float dose_amount
+    text repeat "daily, days, every, as_needed"
+    text days_of_week "ISO numbers: 1,3,5"
+    int every_days
+    jsonb doses "time + amount per take"
     text dose_unit
-    text schedule "local times"
+    text take_with "with food, before bed"
+    text indication
+    int reorder_lead_days
     text end_reason "why it stopped"
   }
   DOSE_TAKEN {

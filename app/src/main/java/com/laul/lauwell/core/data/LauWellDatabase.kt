@@ -21,7 +21,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Versions: 1-2 the cache only (dropped on upgrade, nothing typed in it); 3 adds `record`,
  * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`;
  * 6 adds `record.time_set` (existing rows had a real time: 1); 7 adds the Resources catalogues (`care_facility`,
- * `care_provider`, `supplier`); 8 adds `thing_outbox`, the things already there queued in it.
+ * `care_provider`, `supplier`); 8 adds `thing_outbox`, the things already there queued in it; 9 adds `medication`
+ * and `medication_course`.
  */
 @Database(
     entities = [
@@ -36,13 +37,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CareProviderEntity::class,
         SupplierEntity::class,
         ThingOutboxEntity::class,
+        MedicationEntity::class,
+        MedicationCourseEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8, spec = LauWellDatabase.QueueExistingThings::class),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class LauWellDatabase : RoomDatabase() {
@@ -52,11 +56,16 @@ abstract class LauWellDatabase : RoomDatabase() {
 
     abstract fun resourceDao(): ResourceDao
 
-    /** 7 to 8: the things typed before the catalogues synced were never sent; queue them, facilities first. */
+    abstract fun medicationDao(): MedicationDao
+
+    /**
+     * 7 to 8: the things typed before the catalogues synced were never sent; queue them, facilities first. The tables
+     * of version 8, named here: a kind added later has no table yet at this step.
+     */
     class QueueExistingThings : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) {
-            ThingKind.entries.forEach { kind ->
-                db.execSQL("INSERT INTO thing_outbox (thing_id, kind, version) SELECT id, '${kind.table}', 0 FROM ${kind.table}")
+            listOf("care_facility", "care_provider", "supplier").forEach { table ->
+                db.execSQL("INSERT INTO thing_outbox (thing_id, kind, version) SELECT id, '$table', 0 FROM $table")
             }
         }
     }

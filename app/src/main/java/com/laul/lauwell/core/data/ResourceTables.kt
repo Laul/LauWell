@@ -112,11 +112,15 @@ abstract class ResourceDao {
     }
 }
 
-/** The thing tables the sync knows, by their table name (the API's `kind`). Order: a provider points at a facility. */
+/**
+ * The thing tables the sync knows, by their table name (the API's `kind`). Order: a provider points at a facility.
+ * Products after Resources (MedicationTables).
+ */
 enum class ThingKind(val table: String) {
     CareFacility("care_facility"),
     CareProvider("care_provider"),
     Supplier("supplier"),
+    Medication("medication"),
     ;
 
     companion object {
@@ -155,6 +159,11 @@ sealed interface ThingRow {
     data class Supply(val entity: SupplierEntity) : ThingRow {
         override val id get() = entity.id
         override val kind get() = ThingKind.Supplier
+    }
+
+    data class Medicine(val entity: MedicationEntity) : ThingRow {
+        override val id get() = entity.id
+        override val kind get() = ThingKind.Medication
     }
 }
 

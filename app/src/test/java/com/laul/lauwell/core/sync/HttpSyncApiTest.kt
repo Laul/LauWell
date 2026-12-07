@@ -7,6 +7,8 @@ import com.laul.lauwell.core.data.RecordEntity
 import com.laul.lauwell.core.data.RecordLinkEntity
 import com.laul.lauwell.core.data.RecordRows
 import com.laul.lauwell.core.data.RecordValueEntity
+import com.laul.lauwell.core.data.MedicationEntity
+import com.laul.lauwell.core.data.ProductColumns
 import com.laul.lauwell.core.data.ResourceColumns
 import com.laul.lauwell.core.data.SupplierEntity
 import com.laul.lauwell.core.data.ThingColumns
@@ -130,15 +132,33 @@ class HttpSyncApiTest {
         ),
     )
 
+    private val medication = ThingRow.Medicine(
+        MedicationEntity(
+            "3a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            ThingColumns(name = "Pantoprazole", createdAt = 1_793_000_000_000),
+            ProductColumns(brand = "Tecta", referenceCode = "02267233", form = "Tablet, delayed release"),
+            strength = "40 mg",
+            route = "Oral",
+            activeIngredient = "Pantoprazole magnesium",
+            atcCode = "A02BC02",
+            pillShape = "oval",
+            pillColor = "yellow",
+            source = "lookup",
+            lookedUpAt = 1_793_000_000_500,
+        ),
+    )
+
     @Test
     fun `things travel with their kind, and come back as the same rows`() {
-        for (thing in listOf(facility, provider, supplier)) assertEquals(thing, thingRowFromWire(thing.toWire()))
+        for (thing in listOf(facility, provider, supplier, medication)) assertEquals(thing, thingRowFromWire(thing.toWire()))
+        assertEquals("02267233", medication.toWire().getString("reference_code"))
+        assertEquals(false, medication.toWire().has("address"))
         assertEquals("care_provider", provider.toWire().getString("kind"))
         assertEquals(listOf("medication", "ostomy"), supplier.toWire().getJSONArray("supplies").let { a -> (0 until a.length()).map(a::getString) })
         val none = ThingRow.Supply(supplier.entity.copy(supplies = ""))
         assertEquals(0, none.toWire().getJSONArray("supplies").length())
         assertEquals(none, thingRowFromWire(none.toWire()))
-        assertEquals(null, thingRowFromWire(facility.toWire().put("kind", "medication")))
+        assertEquals(null, thingRowFromWire(facility.toWire().put("kind", "ostomy_product")))
     }
 
     @Test

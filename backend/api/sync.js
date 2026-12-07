@@ -3,8 +3,8 @@
 //
 // Wire format: a record with the Room / Postgres column names, times in epoch milliseconds, its numbers as
 // { quantity_key: value } and its links as [{ to_id, relation }]; a thing (a row of a catalogue: care_facility,
-// care_provider, supplier) with its table as `kind`, its columns by name, times in epoch milliseconds and a
-// supplier's supplies as a list of keys:
+// care_provider, supplier, medication) with its table as `kind`, its columns by name, times in epoch milliseconds and
+// a supplier's supplies as a list of keys:
 //   push { changes: [record…], things?: [thing…] } → { accepted: [id…], rejected: [{ id, reason }…] }
 //   pull { after, limit? } → { records: [record + change_seq…], things: [thing + change_seq…], next, more }
 // Records and things share one change number (app.change_seq), so one cursor covers both; a page holds the
@@ -45,17 +45,22 @@ const FIELDS = {
 };
 
 // The columns of each thing table, as on the wire, with their check. Every thing has the first block, a Resources
-// catalogue the second (0003_resources.sql).
+// catalogue the second (0003_resources.sql), a Products catalogue the third (0004_medication.sql).
 const text = isOptional((v) => typeof v === 'string');
 const time = isOptional(isInt);
 const THING = { id: isId, name: isText, note: text, created_at: isInt, edited_at: time, not_used_since: time, deleted_at: time };
 const RESOURCE = { type: text, address: text, phone: text, website: text, contact_person: text };
+const PRODUCT = { brand: text, reference_code: text, form: text };
 const THINGS = {
   care_facility: { ...THING, ...RESOURCE, department: text },
   care_provider: { ...THING, ...RESOURCE, specialty: text, works_at_id: isOptional(isId) },
   supplier: { ...THING, ...RESOURCE, supplies: (v) => Array.isArray(v) && v.every(isText) },
+  medication: {
+    ...THING, ...PRODUCT, strength: text, route: text, active_ingredient: text, atc_code: text, pill_shape: text,
+    pill_color: text, source: isText, looked_up_at: time,
+  },
 };
-const TIMES = new Set(['created_at', 'edited_at', 'not_used_since', 'deleted_at']);
+const TIMES = new Set(['created_at', 'edited_at', 'not_used_since', 'deleted_at', 'looked_up_at']);
 
 /** Whether `thing` has the wire format of its `kind`; the database checks the rest (supplies keys, links). */
 function thingWellFormed(thing) {
@@ -210,7 +215,7 @@ export async function pull(tx, body) {
 
   const things = thingRows.filter(inPage).sort((a, b) => num(a.change_seq) - num(b.change_seq)).map((t) => {
     const thing = { ...t, change_seq: num(t.change_seq) };
-    for (const c of TIMES) thing[c] = num(t[c]);
+    for (const c of Object.keys(THINGS[t.kind])) if (TIMES.has(c)) thing[c] = num(t[c]);
     return thing;
   });
   const records = rows.filter(inPage).map((r) => ({

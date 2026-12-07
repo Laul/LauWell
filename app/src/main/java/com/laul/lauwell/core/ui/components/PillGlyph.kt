@@ -27,7 +27,16 @@ import com.laul.lauwell.R
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /** The four pill shapes the add flow offers (design board 11, "What does it look like?"). */
-enum class PillShape { Tablet, Oval, Capsule, Softgel }
+enum class PillShape {
+    Tablet, Oval, Capsule, Softgel;
+
+    /** Stored on the medication (`pill_shape`): never rename an entry once shipped. */
+    val key: String get() = name.lowercase()
+
+    companion object {
+        fun fromKey(key: String?): PillShape? = entries.firstOrNull { it.key == key }
+    }
+}
 
 /**
  * The colors a pill can be drawn in (design board 11). These are the physical pill's colors, not theme
@@ -42,6 +51,14 @@ enum class PillColor(val color: Color) {
     Yellow(Color(0xFFF2B544)),
     Green(Color(0xFF9BD3A8)),
     Grey(Color(0xFF7A7F85)),
+    ;
+
+    /** Stored on the medication (`pill_color`): never rename an entry once shipped. */
+    val key: String get() = name.lowercase()
+
+    companion object {
+        fun fromKey(key: String?): PillColor? = entries.firstOrNull { it.key == key }
+    }
 }
 
 /** What a medication looks like, as the user described it. Optional: no look draws the medication icon. */

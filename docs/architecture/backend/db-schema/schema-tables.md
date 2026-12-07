@@ -4,7 +4,8 @@
 single source of truth (2026-11-04), our own user key (2026-11-06), and the Shared foundation review (2026-11-07, see
 `../shared-foundation.md`). Status: sections 1 and 3 built (`backend/db/migrations/0001_initial.sql`, on Neon since
 2026-11-11, synced from the phone; `0002_record_time_set.sql` adds `record.time_set`, 2026-11-28); in section 4 the Resources
-tables (`0003_resources.sql`, 2026-12-01, on the phone too, synced since 2026-12-05); the rest is a proposal (Planning: M9). This file is the
+tables (`0003_resources.sql`, 2026-12-01, on the phone too, synced since 2026-12-05) and `medication` (`0004_medication.sql`,
+2026-12-06, synced); in section 5 `medication_course`, on the phone only (2026-12-06); the rest is a proposal (Planning: M9). This file is the
 editable reference: change a table here first, then `schema-er.mmd` and the rendered page.*
 
 How to read the tables:
@@ -172,12 +173,16 @@ Family columns, on each Products table:
 
 | Table | Own columns (first ideas, settled in each feature's task) | Comes with task |
 |---|---|---|
-| `medication` | strength, strength_unit, active_ingredient | Medication: catalogue + course |
+| `medication` | **built 2026-12-06** (`0004_medication.sql`): strength (text as written, "40 mg", "875 mg / 125 mg": several active ingredients not split), route, active_ingredient, atc_code (WHO ATC; the class is derived), pill_shape and pill_color (the look the user described, optional), source (`manual`, `lookup`) and looked_up_at; `reference_code` holds the DIN | Medication: catalogue + course |
 | `ostomy_product` | product_type (pouch, barrier, accessory), flange_size_mm, convexity, barrier_type | Ostomy: product catalogue… |
 | `device` | device_type (glucometer…), model | the glucose task |
 
-`medication.not_used_since` is set automatically when its last course ends and cleared when a new one starts; the
+`medication.not_used_since` is set automatically when its last course ends (the day after its last day) and cleared when a new one starts; the
 patient can also stop a medication by hand, which ends its open course on the chosen date.
+
+Codes on a medication (2026-12-06, replaces the generic `code` + `code_system` agreed on 2026-11-08 for this table): its
+source is Health Canada's Drug Product Database, which gives two codes, so two columns: the DIN in `reference_code` and
+the ATC in `atc_code`. A table of codes only if a third system (RxNorm…) is ever needed.
 
 ### Resources: who and where care comes from
 
@@ -208,7 +213,7 @@ pattern; each feature's task settles its own.
 
 | Table | Act (data map row) | Named links (FK) | Own columns |
 |---|---|---|---|
-| `medication_course` | Medication Course (Interval) | medication_id → medication, prescription_id → record (optional) | dose_amount (optional: comes from the prescription when there is one, asked in the add flow, may stay empty), dose_unit, additional_instruction (optional text, e.g. "with food"), times_per_day, schedule (local times), end_reason |
+| `medication_course` | Medication Course (Interval: 00:00 of its first day to 00:00 of the day after its last, no time of day; no end while ongoing). **Built in Room 2026-12-06**; in Postgres with *Sync the details of acts* | medication_id → medication; prescription_id → record comes with the prescription task | the schedule (decision of 2026-11-08, Timing-style): repeat (`daily`, `days`, `every`, `as_needed`), days_of_week (ISO numbers, "1,3,5"), every_days, doses (JSON, one `{time, amount}` per take, amount optional, `[]` as needed: replaces dose_amount and times_per_day); dose_unit; take_with (`any_time`, `with_food`, `before_food`, `after_food`, `before_bed`: replaces additional_instruction, free text goes in the record's note); indication; reorder_lead_days; end_reason (`finished`, `doctor_stopped`, `side_effects`, `dose_changed`, `other`) |
 | `dose_taken` | Medication Dose Taken or Skipped (Event) | course_id → record, medication_id → medication | taken_or_skipped, amount, unit, end_reason (why a dose was skipped) |
 | `dispense` | Medication Dispense (Event) | supplier_id → supplier | total_cost |
 | `dispense_item` | one drug in a dispense | dispense_id → record, medication_id → medication | quantity, unit |
