@@ -2,7 +2,7 @@
 %% (Neon Postgres as the single source of truth; own users + auth_identities tables) and the Shared foundation review of 2026-11-07
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
 %% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); CARE_FACILITY, CARE_PROVIDER and SUPPLIER
-%% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE in Room only until
+%% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE and DOSE_TAKEN in Room only until
 %% the task "Sync the details of acts"; the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
@@ -180,14 +180,17 @@ erDiagram
     text take_with "with food, before bed"
     text indication
     int reorder_lead_days
+    int max_per_day "as needed"
     text end_reason "why it stopped"
   }
   DOSE_TAKEN {
-    uuid record_id PK,FK "Event"
+    uuid record_id PK,FK "Event at the take; built in Room"
     uuid course_id FK
     uuid medication_id FK
     text taken_or_skipped
+    timestamp scheduled_for "local; null when as needed"
     float amount
+    text unit
     text end_reason "why a dose was skipped"
   }
   DISPENSE {

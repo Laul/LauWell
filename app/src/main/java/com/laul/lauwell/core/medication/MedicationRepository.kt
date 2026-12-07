@@ -48,4 +48,21 @@ interface MedicationRepository {
 
     /** Deletes a course entered by mistake; its record stays as a tombstone so the deletion syncs. */
     fun deleteCourse(id: RecordId): AppResult<Unit>
+
+    fun newDoseId(): RecordId
+
+    /**
+     * The days [from] to [to] (included), each with its scheduled doses and what was recorded for them, and its
+     * as-needed takes ([planDays]); live, empty while signed out.
+     */
+    fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>>
+
+    /**
+     * Records [dose]. A scheduled dose holds one recording: when one is already there, [dose] replaces it (the
+     * other's id is kept). An as-needed take is added.
+     */
+    fun record(dose: DoseTaken): AppResult<Unit>
+
+    /** Deletes a recording (undo); the scheduled dose is open again, or missed once its window is over. */
+    fun deleteDose(id: RecordId): AppResult<Unit>
 }

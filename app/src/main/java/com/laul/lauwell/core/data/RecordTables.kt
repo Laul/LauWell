@@ -279,7 +279,10 @@ abstract class RecordDao {
     @Query("DELETE FROM supplier")
     protected abstract suspend fun clearSuppliers()
 
-    // Courses before the medications they point at (MedicationTables).
+    // Doses and courses before the medications they point at (MedicationTables).
+    @Query("DELETE FROM dose_taken")
+    protected abstract suspend fun clearDoses()
+
     @Query("DELETE FROM medication_course")
     protected abstract suspend fun clearCourses()
 
@@ -294,6 +297,7 @@ abstract class RecordDao {
     open suspend fun clearUserData() {
         clearLinks()
         clearValues()
+        clearDoses()
         clearCourses()
         clearRecords()
         clearMedications()

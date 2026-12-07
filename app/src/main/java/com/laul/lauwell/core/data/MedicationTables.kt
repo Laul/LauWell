@@ -12,6 +12,8 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import com.laul.lauwell.core.catalog.MetricId
 import com.laul.lauwell.core.catalog.StorageShape
+import com.laul.lauwell.core.medication.DoseOutcome
+import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.Schedule
@@ -28,6 +30,7 @@ import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -38,6 +41,9 @@ import java.time.ZoneOffset
 // - `medication_course`, the detail table of a course: the course itself is a `record` (metric `medication_course`,
 //   an Interval from its first day to the day after its last), this row holds its own fields. The record syncs;
 //   these fields stay on the phone until the task "Sync the details of acts".
+// - `dose_taken`, the detail table of a dose taken or skipped: an Event record (metric `medication_dose_taken`) at the
+//   take's time, or for a skip at the scheduled time; this row says which course and scheduled dose it answers. Same
+//   sync as the courses.
 
 @Entity(tableName = "medication")
 data class MedicationEntity(
@@ -82,7 +88,43 @@ data class MedicationCourseEntity(
     val indication: String? = null,
     @ColumnInfo(name = "reorder_lead_days") val reorderLeadDays: Int? = null,
     @ColumnInfo(name = "end_reason") val endReason: String? = null,
+    /** As needed: the most takes a day. Version 10. */
+    @ColumnInfo(name = "max_per_day") val maxPerDay: Int? = null,
 )
+
+/**
+ * A dose taken or skipped; [recordId] is its `record`'s id. [scheduledFor] is the scheduled dose it answers, local
+ * date and time as text ("2026-12-06T08:00", sorts as it reads); null for an as-needed take. [takenOrSkipped] stores
+ * the [DoseOutcome.key], [endReason] why it was skipped (not asked yet).
+ */
+@Entity(
+    tableName = "dose_taken",
+    foreignKeys = [
+        ForeignKey(RecordEntity::class, ["id"], ["record_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(RecordEntity::class, ["id"], ["course_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(MedicationEntity::class, ["id"], ["medication_id"]),
+    ],
+    indices = [Index("course_id", "scheduled_for"), Index("medication_id")],
+)
+data class DoseTakenEntity(
+    @PrimaryKey @ColumnInfo(name = "record_id") val recordId: String,
+    @ColumnInfo(name = "course_id") val courseId: String,
+    @ColumnInfo(name = "medication_id") val medicationId: String,
+    @ColumnInfo(name = "taken_or_skipped") val takenOrSkipped: String,
+    @ColumnInfo(name = "scheduled_for") val scheduledFor: String? = null,
+    val amount: Double? = null,
+    val unit: String? = null,
+    @ColumnInfo(name = "end_reason") val endReason: String? = null,
+)
+
+/** A dose: its record and its own fields. */
+data class DoseRows(
+    @Embedded val record: RecordEntity,
+    @Embedded val dose: DoseTakenEntity,
+)
+
+/** The metric id of a dose's record. */
+val MedicationDoseMetric = MetricId("medication_dose_taken")
 
 /** A course: its record and its own fields. */
 data class CourseRows(
@@ -118,6 +160,27 @@ abstract class MedicationDao {
             "WHERE record.deleted_at IS NULL AND medication_course.medication_id = :medicationId",
     )
     abstract suspend fun coursesOf(medicationId: String): List<CourseRows>
+
+    /**
+     * The doses of the local days [fromLocal] to [toLocal] ("2026-12-06T00:00", end excluded): scheduled ones by the
+     * dose they answer, as-needed ones by their record's time, [fromUtc] to [toUtc] (epoch ms, end excluded).
+     */
+    @Query(
+        "SELECT * FROM record JOIN dose_taken ON dose_taken.record_id = record.id WHERE record.deleted_at IS NULL AND (" +
+            "(dose_taken.scheduled_for >= :fromLocal AND dose_taken.scheduled_for < :toLocal) OR " +
+            "(dose_taken.scheduled_for IS NULL AND record.time_utc >= :fromUtc AND record.time_utc < :toUtc))",
+    )
+    abstract fun doses(fromLocal: String, toLocal: String, fromUtc: Long, toUtc: Long): Flow<List<DoseRows>>
+
+    /** The id of what was recorded for the scheduled dose of [courseId] at [scheduledFor], if anything. */
+    @Query(
+        "SELECT record.id FROM record JOIN dose_taken ON dose_taken.record_id = record.id " +
+            "WHERE record.deleted_at IS NULL AND dose_taken.course_id = :courseId AND dose_taken.scheduled_for = :scheduledFor",
+    )
+    abstract suspend fun doseFor(courseId: String, scheduledFor: String): String?
+
+    @Upsert
+    abstract suspend fun upsertDose(dose: DoseTakenEntity)
 
     @Query("SELECT recorded_at FROM record WHERE id = :id")
     abstract suspend fun recordedAt(id: String): Long?
@@ -218,6 +281,7 @@ internal fun MedicationCourse.toRows(zone: ZoneId, recordedAt: Instant, editedAt
         indication = indication,
         reorderLeadDays = reorderLeadDays,
         endReason = endReason?.key,
+        maxPerDay = maxPerDay,
     )
     return RecordRows(record, emptyList(), emptyList()) to detail
 }
@@ -248,6 +312,7 @@ internal fun CourseRows.toCourse(): MedicationCourse? {
         takeWith = TakeWith.fromKey(course.takeWith),
         indication = course.indication,
         reorderLeadDays = course.reorderLeadDays,
+        maxPerDay = course.maxPerDay?.takeIf { it > 0 },
         endReason = EndReason.fromKey(course.endReason),
         note = record.note,
     )
@@ -274,4 +339,59 @@ internal fun dosesFromJson(json: String): List<ScheduledDose>? = runCatching {
         val dose = array.getJSONObject(i)
         ScheduledDose(LocalTime.parse(dose.getString("time")), if (dose.isNull("amount")) null else dose.getDouble("amount"))
     }
+}.getOrNull()
+
+// Doses -----------------------------------------------------------------------------------------------------------
+
+private val LocalMinute = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+/** A local date and time as stored in `scheduled_for`: to the minute, so text order is time order. */
+internal fun LocalDateTime.toStored(): String = format(LocalMinute)
+
+/**
+ * The record and detail row of [dose]: an Event at its [DoseTaken.time] in [zone], with a time of day. [recordedAt]
+ * and [editedAt] as for any entry.
+ */
+internal fun DoseTaken.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Instant?): Pair<RecordRows, DoseTakenEntity> {
+    val at = time.atZone(zone)
+    val record = RecordEntity(
+        id = id.value,
+        metricId = MedicationDoseMetric.value,
+        shape = StorageShape.Event.name,
+        timeUtc = at.toInstant().toEpochMilli(),
+        zoneOffsetS = at.offset.totalSeconds,
+        source = Source.Manual.key,
+        recordedAt = recordedAt.toEpochMilli(),
+        editedAt = editedAt?.toEpochMilli(),
+        note = note,
+        schemaVersion = 1,
+    )
+    val detail = DoseTakenEntity(
+        recordId = id.value,
+        courseId = course.value,
+        medicationId = medication.value,
+        takenOrSkipped = outcome.key,
+        scheduledFor = scheduledFor?.toStored(),
+        amount = amount,
+        unit = unit,
+    )
+    return RecordRows(record, emptyList(), emptyList()) to detail
+}
+
+/** The dose of [this]; null for one this version can't read. A take's local time is read with its own offset. */
+internal fun DoseRows.toDose(): DoseTaken? = runCatching {
+    val outcome = DoseOutcome.fromKey(dose.takenOrSkipped) ?: return null
+    val local = Instant.ofEpochMilli(record.timeUtc).atOffset(ZoneOffset.ofTotalSeconds(record.zoneOffsetS ?: 0)).toLocalDateTime()
+    val scheduledFor = dose.scheduledFor?.let { LocalDateTime.parse(it) }
+    DoseTaken(
+        id = RecordId(record.id),
+        course = RecordId(dose.courseId),
+        medication = ThingId(dose.medicationId),
+        scheduledFor = scheduledFor,
+        outcome = outcome,
+        at = if (outcome == DoseOutcome.Taken) local else null,
+        amount = dose.amount,
+        unit = dose.unit,
+        note = record.note,
+    )
 }.getOrNull()

@@ -19,6 +19,7 @@ import java.time.temporal.ChronoUnit
  * @param doseUnit what an amount counts: tablet, capsule, mL, puff, mg…; null when not said.
  * @param indication why you take it ("Reflux"), free text until conditions exist.
  * @param reorderLeadDays how many days before running out to be told to reorder; null for no alert.
+ * @param maxPerDay as needed: the most takes a day ("Up to 4 a day"); null when not said.
  * @param endReason why it stopped; set with [lastDay].
  */
 data class MedicationCourse(
@@ -31,11 +32,13 @@ data class MedicationCourse(
     val takeWith: TakeWith = TakeWith.AnyTime,
     val indication: String? = null,
     val reorderLeadDays: Int? = null,
+    val maxPerDay: Int? = null,
     val endReason: EndReason? = null,
     val note: String? = null,
 ) {
     init {
         require(lastDay == null || !lastDay.isBefore(start)) { "a course ends on or after its first day" }
+        require(maxPerDay == null || maxPerDay > 0) { "at least one a day" }
     }
 
     /** Taken on [day]: inside the course. Whether a dose is due that day is [Schedule.isDue]. */

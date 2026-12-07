@@ -4,6 +4,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +137,23 @@ class LauWellDatabaseMigrationTest {
                 it.moveToFirst()
                 assertEquals(1, it.getInt(0))
             }
+        }
+    }
+
+    @Test
+    fun `9 to 10 adds the doses and a course's most a day, and keeps the courses`() {
+        helper.createDatabase(DB, 9).use { db ->
+            db.execSQL("INSERT INTO medication (id, name, created_at) VALUES ('m1', 'Iron', 1)")
+            db.execSQL("INSERT INTO record (id, metric_id, shape, time_utc, source, recorded_at, schema_version) VALUES ('c1', 'medication_course', 'Interval', 1, 'manual', 1, 1)")
+            db.execSQL("INSERT INTO medication_course (record_id, medication_id, repeat, doses, take_with) VALUES ('c1', 'm1', 'daily', '[]', 'any_time')")
+        }
+        helper.runMigrationsAndValidate(DB, 10, true).use { db ->
+            db.query("SELECT max_per_day FROM medication_course").use {
+                it.moveToFirst()
+                assertTrue(it.isNull(0))
+            }
+            db.execSQL("INSERT INTO record (id, metric_id, shape, time_utc, source, recorded_at, schema_version) VALUES ('d1', 'medication_dose_taken', 'Event', 2, 'manual', 2, 1)")
+            db.execSQL("INSERT INTO dose_taken (record_id, course_id, medication_id, taken_or_skipped, scheduled_for) VALUES ('d1', 'c1', 'm1', 'taken', '2026-12-06T08:00')")
         }
     }
 

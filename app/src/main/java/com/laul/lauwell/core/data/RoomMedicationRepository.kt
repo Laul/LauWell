@@ -3,7 +3,10 @@ package com.laul.lauwell.core.data
 import androidx.room.withTransaction
 import com.laul.lauwell.core.auth.Session
 import com.laul.lauwell.core.common.AppResult
+import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.EndReason
+import com.laul.lauwell.core.medication.MedicationDay
+import com.laul.lauwell.core.medication.planDays
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.MedicationRepository
 import com.laul.lauwell.core.medication.MedicationWithCourses
@@ -96,6 +99,43 @@ class RoomMedicationRepository(
     }
 
     override fun deleteCourse(id: RecordId) = write { records.markDeleted(id.value, clock.millis()) }
+
+    override fun newDoseId() = RecordId(UUID.randomUUID().toString())
+
+    override fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>> {
+        require(!to.isBefore(from)) { "from comes first" }
+        val z = zone()
+        val end = to.plusDays(1)
+        // As-needed takes by their time: a day wider either side, then kept by their own local date (planDays).
+        val doses = dao.doses(
+            from.atStartOfDay().toStored(), end.atStartOfDay().toStored(),
+            from.minusDays(1).atStartOfDay(z).toInstant().toEpochMilli(), end.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli(),
+        )
+        return medications().combine(doses) { medications, rows ->
+            when (medications) {
+                is AppResult.Success -> AppResult.Success(planDays(from, to, medications.data, rows.mapNotNull { it.toDose() }))
+                is AppResult.Error -> medications
+                AppResult.Loading -> AppResult.Loading
+            }
+        }.catch { emit(AppResult.Error(it, "Couldn't read your doses")) }
+    }
+
+    override fun record(dose: DoseTaken) = write {
+        val existing = dose.scheduledFor?.let { dao.doseFor(dose.course.value, it.toStored()) }
+        val replacing = existing?.takeIf { it != dose.id.value }
+        val id = replacing?.let(::RecordId) ?: dose.id
+        val recordedAt = dao.recordedAt(id.value)
+        val now = clock.instant()
+        val (rows, detail) = dose.copy(id = id).toRows(
+            zone = zone(),
+            recordedAt = recordedAt?.let(java.time.Instant::ofEpochMilli) ?: now,
+            editedAt = if (recordedAt != null) now else null,
+        )
+        records.save(rows)
+        dao.upsertDose(detail)
+    }
+
+    override fun deleteDose(id: RecordId) = write { records.markDeleted(id.value, clock.millis()) }
 
     /** Saves it as given, stamped edited now when it was already there. */
     private suspend fun saveMedicationRow(medication: Medication) {

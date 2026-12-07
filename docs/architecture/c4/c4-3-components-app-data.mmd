@@ -12,6 +12,8 @@
 %% before records and pulls both on one cursor (push / pull carry `things` beside the records).
 %% Built 2026-12-06 (Medication: catalogue + course): medication (a thing, synced) and medication_course (a record's detail
 %% row, on the phone until "Sync the details of acts") in Room, through MedicationRepository. Its screens: Care > Medications.
+%% Built 2026-12-06 (scheduled doses + dose log): dose_taken (detail row of an Event, same sync as the courses); each day's
+%% scheduled doses computed from the courses (planDays), never stored.
 %% Built 2026-11-18 (Form engine, M10): each loggable metric names an entry template in the registry (severity 0-10,
 %% faces, number fields); one form draws it for the quick-log sheet and, planned, the Add records screen.
 %% Solid = built, dashed = planned, amber = built and being removed.
@@ -25,7 +27,7 @@ flowchart LR
   classDef retiring fill:#fbf1e4,stroke:#a8641a,color:#16191C
 
   EHC["Health Connect"]:::ext
-  EROOM[("Room database<br/>daily_summary_value, sync_state;<br/>record, record_value, record_link,<br/>outbox, thing_outbox, sync_cursor;<br/>care_facility, care_provider, supplier;<br/>medication, medication_course.<br/>Planned: raw readings")]:::ext
+  EROOM[("Room database<br/>daily_summary_value, sync_state;<br/>record, record_value, record_link,<br/>outbox, thing_outbox, sync_cursor;<br/>care_facility, care_provider, supplier;<br/>medication, medication_course, dose_taken.<br/>Planned: raw readings")]:::ext
   EAPI["Sync API<br/>Firebase Cloud Function, us-east5,<br/>checks the Firebase ID token"]:::ext
   EPG[("Neon Postgres<br/>source of truth")]:::ext
 
@@ -52,7 +54,7 @@ flowchart LR
     FORM["<b>Form engine</b><br/>EntryFields: the metric's entry<br/>template (severity, faces,<br/>numbers) drawn as inputs;<br/>entryRecord at Save"]:::dom
     RECR["<b>RecordRepository</b><br/>RoomRecordRepository: writes<br/>locally and queues the change"]:::data
     AUTHR["<b>AuthRepository</b><br/>session uid"]:::data
-    MEDR["<b>MedicationRepository</b><br/>RoomMedicationRepository: drug and<br/>course in one transaction, queued;<br/>ending the last course tags the drug"]:::data
+    MEDR["<b>MedicationRepository</b><br/>RoomMedicationRepository: drug and<br/>course in one transaction, queued;<br/>ending the last course tags the drug;<br/>each day's doses computed from the<br/>courses, one recording per dose"]:::data
   end
 
   subgraph OUTSYNC["Sync to Postgres (M9)"]
@@ -85,7 +87,7 @@ flowchart LR
   ADD -.->|"save N entries"| RECR
   RECR <-->|"save, delete, live reads"| EROOM
   AUTHR -->|"uid"| RECR
-  MEDR <-->|"save, end, live reads"| EROOM
+  MEDR <-->|"save, end, record a dose, live reads"| EROOM
   MEDR -->|"request a run"| OUTB
   RECR -->|"request a run"| OUTB
   RAW -.->|"queue"| OUTB

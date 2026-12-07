@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * `record_value`, `record_link`; 4 adds the sync's `outbox` and `sync_cursor`; 5 adds `sync_cursor.synced_at`;
  * 6 adds `record.time_set` (existing rows had a real time: 1); 7 adds the Resources catalogues (`care_facility`,
  * `care_provider`, `supplier`); 8 adds `thing_outbox`, the things already there queued in it; 9 adds `medication`
- * and `medication_course`.
+ * and `medication_course`; 10 adds `dose_taken` and `medication_course.max_per_day`.
  */
 @Database(
     entities = [
@@ -39,14 +39,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ThingOutboxEntity::class,
         MedicationEntity::class,
         MedicationCourseEntity::class,
+        DoseTakenEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8, spec = LauWellDatabase.QueueExistingThings::class),
-        AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class LauWellDatabase : RoomDatabase() {

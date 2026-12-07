@@ -51,6 +51,9 @@ import androidx.compose.ui.window.PopupProperties
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.common.clockTime
+import com.laul.lauwell.core.medication.DoseState
+import com.laul.lauwell.core.medication.DoseWindow
+import com.laul.lauwell.core.medication.isInDoseWindow
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.Duration
 import java.time.LocalDateTime
@@ -58,33 +61,8 @@ import java.time.LocalTime
 
 // The medication building blocks of the locked folded-phone design (decision "Medication screens", 2026-12-05;
 // `docs/designs/final-medications-folded.html`): the split check | arrow button and its menu (Today), the dose
-// outcome on a Today row, the dose dot and the day-timeline row (History). Times are 12h, as on every screen.
-
-/** How a scheduled dose went. */
-enum class DoseState {
-    /** Taken within [DoseWindow] of its scheduled time: teal, filled. */
-    OnTime,
-
-    /** Taken more than [DoseWindow] from its scheduled time, either way: amber, filled. */
-    Late,
-
-    /** Skipped on purpose: red outline. */
-    Skipped,
-
-    /** Not recorded yet: grey outline. */
-    NotTaken,
-}
-
-/** How far from the scheduled time a take still counts as on time, either way. */
-val DoseWindow: Duration = Duration.ofHours(1)
-
-/** Whether [at] is within [DoseWindow] of [scheduled]: then the check alone records the dose, at its scheduled time. */
-fun isInDoseWindow(scheduled: LocalDateTime, at: LocalDateTime): Boolean =
-    Duration.between(scheduled, at).abs() <= DoseWindow
-
-/** A take at [takenAt] of the dose scheduled at [scheduled]: on time inside the window, late outside it. */
-fun doseTiming(scheduled: LocalDateTime, takenAt: LocalDateTime): DoseState =
-    if (isInDoseWindow(scheduled, takenAt)) DoseState.OnTime else DoseState.Late
+// outcome on a Today row, the dose dot and the day-timeline row (History). Times are 12h, as on every screen. The
+// on-time rule (DoseState, DoseWindow) is the domain's: core.medication.Doses.
 
 /** What the user picked to record a dose: the check, or a line of the arrow's menu. */
 sealed interface DoseChoice {

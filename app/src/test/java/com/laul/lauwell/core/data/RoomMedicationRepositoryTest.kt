@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.auth.Session
 import com.laul.lauwell.core.common.AppResult
+import com.laul.lauwell.core.medication.DoseOutcome
+import com.laul.lauwell.core.medication.DoseState
+import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.MedicationWithCourses
@@ -33,6 +36,7 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -163,6 +167,65 @@ class RoomMedicationRepositoryTest {
         runBlocking { db.recordDao().clearUserData() }
         assertTrue(medications().isEmpty())
         assertNull(runBlocking { db.medicationDao().medication("m1") })
+    }
+
+    private fun day(date: LocalDate) = runBlocking {
+        (repository.days(date, date).first() as AppResult.Success).data.single()
+    }
+
+    private fun dose(id: String, course: String, scheduled: LocalDateTime?, outcome: DoseOutcome, at: LocalDateTime?) =
+        DoseTaken(RecordId(id), RecordId(course), iron.id, scheduled, outcome, at)
+
+    @Test
+    fun `a recorded dose fills its slot, a second one replaces it, undo opens it again`() {
+        val today = LocalDate.of(2026, 12, 6)
+        repository.start(iron, course("c1", iron, LocalDate.of(2026, 12, 1)))
+        awaitWrites()
+        assertEquals(2, day(today).slots.size)
+
+        repository.record(dose("d1", "c1", today.atTime(8, 0), DoseOutcome.Taken, today.atTime(9, 30)))
+        awaitWrites()
+        assertEquals(listOf(DoseState.Late, DoseState.NotTaken), day(today).slots.map { it.state })
+        val record = runBlocking { db.recordDao().rows(listOf("d1")) }.single().record
+        assertEquals("medication_dose_taken", record.metricId)
+        assertEquals("Event", record.shape)
+        assertEquals(Instant.parse("2026-12-06T14:30:00Z").toEpochMilli(), record.timeUtc)
+
+        // Corrected to "as scheduled": same recording, edited.
+        repository.record(dose("d2", "c1", today.atTime(8, 0), DoseOutcome.Taken, today.atTime(8, 0)))
+        awaitWrites()
+        val slot = day(today).slots.first()
+        assertEquals(DoseState.OnTime, slot.state)
+        assertEquals(RecordId("d1"), slot.taken?.id)
+        assertTrue(runBlocking { db.recordDao().rows(listOf("d2")) }.isEmpty())
+
+        repository.record(dose("d3", "c1", today.atTime(20, 0), DoseOutcome.Skipped, null))
+        awaitWrites()
+        assertEquals(listOf(DoseState.OnTime, DoseState.Skipped), day(today).slots.map { it.state })
+        assertTrue(day(today).isComplete)
+
+        repository.deleteDose(RecordId("d1"))
+        awaitWrites()
+        assertEquals(listOf(DoseState.NotTaken, DoseState.Skipped), day(today).slots.map { it.state })
+        assertEquals(listOf("c1", "d1", "d3"), queuedRecords().sorted())
+    }
+
+    @Test
+    fun `as-needed takes add up on their own day`() {
+        val today = LocalDate.of(2026, 12, 6)
+        repository.start(iron, course("c1", iron, LocalDate.of(2026, 12, 1), Schedule.AsNeeded).copy(maxPerDay = 4))
+        awaitWrites()
+        repository.record(dose("a1", "c1", null, DoseOutcome.Taken, today.atTime(23, 30)))
+        repository.record(dose("a2", "c1", null, DoseOutcome.Taken, today.atTime(10, 0)))
+        repository.record(dose("a3", "c1", null, DoseOutcome.Taken, today.plusDays(1).atTime(0, 30)))
+        awaitWrites()
+        val asNeeded = day(today).asNeeded.single()
+        assertEquals(4, asNeeded.course.maxPerDay)
+        assertEquals(listOf("a2", "a1"), asNeeded.takes.map { it.id.value })
+        assertEquals(listOf("a3"), day(today.plusDays(1)).asNeeded.single().takes.map { it.id.value })
+
+        runBlocking { db.recordDao().clearUserData() }
+        assertTrue(day(today).asNeeded.isEmpty())
     }
 
     @Test

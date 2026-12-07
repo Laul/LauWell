@@ -1,6 +1,7 @@
 package com.laul.lauwell.core.ui.components
 
 import android.content.res.Configuration
+import com.laul.lauwell.core.medication.DoseState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
