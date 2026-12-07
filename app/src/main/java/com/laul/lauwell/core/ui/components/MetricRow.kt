@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.laul.lauwell.core.catalog.Category
@@ -35,20 +36,26 @@ import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 /**
  * The outlined icon tile at the start of a metric row: 36dp, 1.5dp stroke in the category `fg`,
- * no fill.
+ * no fill. A Care card draws it at 40dp with a 22dp icon.
  */
 @Composable
-fun MetricIconTile(@DrawableRes icon: Int, category: Category, modifier: Modifier = Modifier) {
+fun MetricIconTile(
+    @DrawableRes icon: Int,
+    category: Category,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    iconSize: Dp = 19.dp,
+) {
     val fg = LauWellTheme.colors.forCategory(category).fg
     val shape = LauWellTheme.shapes.tile
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(size)
             .clip(shape)
             .border(LauWellTheme.strokes.control, fg, shape),
         contentAlignment = Alignment.Center,
     ) {
-        LauWellIcon(icon = icon, contentDescription = null, tint = fg, size = 19.dp)
+        LauWellIcon(icon = icon, contentDescription = null, tint = fg, size = iconSize)
     }
 }
 

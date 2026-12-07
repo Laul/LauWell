@@ -68,26 +68,22 @@ fun PinnedTile(
                 BasicText(text = unit, style = type.caption.copy(color = colors.ink2), maxLines = 1)
             }
         }
-        GoalBar(progress = progress, color = fg)
+        if (progress == null) Box(Modifier.fillMaxWidth().height(4.dp)) else ProgressBar(progress, fg, "${(progress.coerceIn(0f, 1f) * 100).toInt()}% of goal")
         BasicText(text = context, style = type.caption.copy(color = colors.ink2), maxLines = 1)
     }
 }
 
+/** A 4dp progress bar: [color] over the `trackBg` track, read out as [description]. Pinned tiles and Care cards. */
 @Composable
-private fun GoalBar(progress: Float?, color: Color) {
+internal fun ProgressBar(progress: Float, color: Color, description: String, modifier: Modifier = Modifier) {
     val shape = LauWellTheme.shapes.bar
-    if (progress == null) {
-        Box(Modifier.fillMaxWidth().height(4.dp))
-        return
-    }
-    val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(4.dp)
             .clip(shape)
             .background(LauWellTheme.colors.trackBg)
-            .clearAndSetSemantics { contentDescription = "$percent% of goal" },
+            .clearAndSetSemantics { contentDescription = description },
     ) {
         Box(
             Modifier
