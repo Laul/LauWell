@@ -3,6 +3,8 @@ package com.laul.lauwell.core.navigation
 import androidx.annotation.DrawableRes
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.MetricId
+import com.laul.lauwell.core.thing.ThingId
+import java.time.LocalDate
 
 /**
  * The four bottom-nav tabs (PLAN.md → Decisions → App navigation). Each tab is a nested graph
@@ -50,4 +52,27 @@ object Routes {
     const val METRIC_DETAIL = "metric/{$METRIC_ID_ARG}"
 
     fun metricDetail(id: MetricId): String = "metric/${id.value}"
+
+    /** Care › Medications (design board 6), in the Care tab: the tab bar stays. */
+    const val MEDICATIONS = "care/medications"
+
+    const val MEDICATION_ID_ARG = "medicationId"
+
+    /** One medication (board 7), in the Care tab. */
+    const val MEDICATION_DETAIL = "care/medications/{$MEDICATION_ID_ARG}"
+
+    fun medicationDetail(id: ThingId): String = "care/medications/${id.value}"
+
+    /**
+     * The add flow (boards 10 to 12), full screen without the tab bar. [MEDICATION_MODE_ARG]: `new`, `edit`, `dose`
+     * (a dose change, with [MEDICATION_LAST_DAY_ARG] the old course's last day, ISO) or `again`.
+     */
+    const val MEDICATION_MODE_ARG = "mode"
+    const val MEDICATION_LAST_DAY_ARG = "lastDay"
+    const val MEDICATION_FORM =
+        "medication-form?$MEDICATION_MODE_ARG={$MEDICATION_MODE_ARG}&$MEDICATION_ID_ARG={$MEDICATION_ID_ARG}&$MEDICATION_LAST_DAY_ARG={$MEDICATION_LAST_DAY_ARG}"
+
+    fun medicationForm(mode: String, id: ThingId? = null, lastDay: LocalDate? = null): String =
+        "medication-form?$MEDICATION_MODE_ARG=$mode" + (id?.let { "&$MEDICATION_ID_ARG=${it.value}" } ?: "") +
+            (lastDay?.let { "&$MEDICATION_LAST_DAY_ARG=$it" } ?: "")
 }

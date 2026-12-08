@@ -42,7 +42,14 @@ import com.laul.lauwell.feature.add.AddFrom
 import com.laul.lauwell.feature.add.AddRecordsScreen
 import com.laul.lauwell.feature.add.AddRecordsWideScreen
 import com.laul.lauwell.core.catalog.MetricId
-import com.laul.lauwell.feature.care.CareScreen
+import com.laul.lauwell.core.thing.ThingId
+import com.laul.lauwell.feature.care.CareRoute
+import com.laul.lauwell.feature.care.CareSection
+import com.laul.lauwell.feature.medications.FormMode
+import com.laul.lauwell.feature.medications.MedicationDetailScreen
+import com.laul.lauwell.feature.medications.MedicationFormScreen
+import com.laul.lauwell.feature.medications.MedicationsScreen
+import java.time.LocalDate
 import com.laul.lauwell.feature.onboarding.HealthConnectGrantScreen
 import com.laul.lauwell.feature.onboarding.OnboardingViewModel
 import com.laul.lauwell.feature.records.RecordsScreen
@@ -159,7 +166,36 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                             }
                             navigation(route = TopLevelTab.Care.graphRoute, startDestination = TopLevelTab.Care.route) {
                                 composable(TopLevelTab.Care.route) {
-                                    PhoneWidth { CareScreen(onOpenSettings = { navController.navigate(Routes.SETTINGS) }) }
+                                    PhoneWidth {
+                                        CareRoute(
+                                            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                            onOpen = mapOf(CareSection.Medications to { navController.navigate(Routes.MEDICATIONS) }),
+                                        )
+                                    }
+                                }
+                                composable(Routes.MEDICATIONS) {
+                                    PhoneWidth {
+                                        MedicationsScreen(
+                                            onBack = navController::popBackStack,
+                                            onOpen = { navController.navigate(Routes.medicationDetail(it)) },
+                                            onAdd = { navController.navigate(Routes.medicationForm("new")) },
+                                        )
+                                    }
+                                }
+                                composable(
+                                    Routes.MEDICATION_DETAIL,
+                                    arguments = listOf(navArgument(Routes.MEDICATION_ID_ARG) { type = NavType.StringType }),
+                                ) { entry ->
+                                    val id = ThingId(entry.arguments?.getString(Routes.MEDICATION_ID_ARG).orEmpty())
+                                    PhoneWidth {
+                                        MedicationDetailScreen(
+                                            id = id,
+                                            onBack = navController::popBackStack,
+                                            onEdit = { navController.navigate(Routes.medicationForm("edit", id)) },
+                                            onChangeDose = { navController.navigate(Routes.medicationForm("dose", id, it)) },
+                                            onTakeAgain = { navController.navigate(Routes.medicationForm("again", id)) },
+                                        )
+                                    }
                                 }
                             }
                             navigation(route = TopLevelTab.Records.graphRoute, startDestination = TopLevelTab.Records.route) {
@@ -196,6 +232,25 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                 } else {
                                     PhoneWidth { AddRecordsScreen(from = from, onClose = navController::popBackStack) }
                                 }
+                            }
+                            composable(
+                                Routes.MEDICATION_FORM,
+                                arguments = listOf(
+                                    navArgument(Routes.MEDICATION_MODE_ARG) { type = NavType.StringType; defaultValue = "new" },
+                                    navArgument(Routes.MEDICATION_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+                                    navArgument(Routes.MEDICATION_LAST_DAY_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+                                ),
+                            ) { entry ->
+                                val args = entry.arguments
+                                val id = args?.getString(Routes.MEDICATION_ID_ARG)?.let(::ThingId)
+                                val lastDay = args?.getString(Routes.MEDICATION_LAST_DAY_ARG)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                                val mode = when (args?.getString(Routes.MEDICATION_MODE_ARG)) {
+                                    "edit" -> id?.let(FormMode::Edit)
+                                    "dose" -> if (id != null && lastDay != null) FormMode.ChangeDose(id, lastDay) else null
+                                    "again" -> id?.let(FormMode::Again)
+                                    else -> FormMode.New
+                                } ?: FormMode.New
+                                PhoneWidth { MedicationFormScreen(mode, onClose = navController::popBackStack, onDone = navController::popBackStack) }
                             }
                             composable(Routes.HEALTH_CONNECT) {
                                 PhoneWidth { HealthConnectGrantScreen(onDone = navController::popBackStack) }

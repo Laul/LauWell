@@ -31,6 +31,7 @@ internal const val DisabledAlpha = 0.5f
 /**
  * The filled ink button: only for a screen's main action (Save, Allow, Continue with Google).
  * Full width, 52dp. [content] can replace the plain [text], e.g. for "Save · 6/10" with a Mono value.
+ * [danger] fills it in the danger red, for a main action that ends something ("End and continue").
  */
 @Composable
 fun FilledButton(
@@ -38,6 +39,7 @@ fun FilledButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    danger: Boolean = false,
     content: (@Composable () -> Unit)? = null,
 ) {
     val colors = LauWellTheme.colors
@@ -48,12 +50,12 @@ fun FilledButton(
             .height(52.dp)
             .alpha(if (enabled) 1f else DisabledAlpha)
             .clip(shape)
-            .background(colors.accent)
+            .background(if (danger) colors.danger else colors.accent)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = LauWellTheme.spacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        content?.invoke() ?: BasicText(text = text, style = buttonText(16).copy(color = colors.onAccent))
+        content?.invoke() ?: BasicText(text = text, style = buttonText(16).copy(color = if (danger) colors.onDanger else colors.onAccent))
     }
 }
 

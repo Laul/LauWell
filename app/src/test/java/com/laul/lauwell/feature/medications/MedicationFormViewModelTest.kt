@@ -1,0 +1,161 @@
+package com.laul.lauwell.feature.medications
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.laul.lauwell.core.common.AppResult
+import com.laul.lauwell.core.medication.DoseTaken
+import com.laul.lauwell.core.medication.EndReason
+import com.laul.lauwell.core.medication.MedicationCourse
+import com.laul.lauwell.core.medication.MedicationDay
+import com.laul.lauwell.core.medication.MedicationRepository
+import com.laul.lauwell.core.medication.MedicationWithCourses
+import com.laul.lauwell.core.medication.Schedule
+import com.laul.lauwell.core.medication.ScheduledDose
+import com.laul.lauwell.core.medication.TakeWith
+import com.laul.lauwell.core.record.RecordId
+import com.laul.lauwell.core.thing.Medication
+import com.laul.lauwell.core.thing.ThingId
+import com.laul.lauwell.core.ui.components.PillColor
+import com.laul.lauwell.core.ui.components.PillShape
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+// The add flow's steps and what each mode writes, on a fake repository. Robolectric for the main thread.
+@RunWith(AndroidJUnit4::class)
+class MedicationFormViewModelTest {
+
+    private val now = Instant.parse("2026-12-05T15:00:00Z")
+    private val today = LocalDate.of(2026, 12, 5)
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+
+    private val iron = Medication(ThingId("m1"), "Iron", "300 mg", form = "Capsule", createdAt = now)
+    private val ironCourse = MedicationCourse(
+        RecordId("c1"), iron.id, LocalDate.of(2026, 11, 12),
+        schedule = Schedule.Daily(listOf(ScheduledDose(LocalTime.of(8, 0), 1.0), ScheduledDose(LocalTime.of(20, 0), 1.0))),
+        doseUnit = "capsule", takeWith = TakeWith.WithFood, reorderLeadDays = 7,
+    )
+    private val amox = Medication(ThingId("m2"), "Amoxicillin", "500 mg", createdAt = now)
+    private val amoxCourse = MedicationCourse(
+        RecordId("c2"), amox.id, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 10),
+        schedule = Schedule.Daily(listOf(ScheduledDose(LocalTime.of(8, 0), 1.0))), endReason = EndReason.Finished,
+    )
+
+    private class Fake(all: List<MedicationWithCourses>) : MedicationRepository {
+        val medications = MutableStateFlow<AppResult<List<MedicationWithCourses>>>(AppResult.Success(all))
+        val started = mutableListOf<Pair<Medication, MedicationCourse>>()
+        val savedMedications = mutableListOf<Medication>()
+        val savedCourses = mutableListOf<MedicationCourse>()
+        val doseChanges = mutableListOf<Pair<MedicationCourse, MedicationCourse>>()
+        private var ids = 0
+        override fun newMedicationId() = ThingId("new-m${ids++}")
+        override fun newCourseId() = RecordId("new-c${ids++}")
+        override fun medications(): Flow<AppResult<List<MedicationWithCourses>>> = medications
+        override fun start(medication: Medication, course: MedicationCourse) = AppResult.Success(Unit).also { started += medication to course }
+        override fun saveMedication(medication: Medication) = AppResult.Success(Unit).also { savedMedications += medication }
+        override fun saveCourse(course: MedicationCourse) = AppResult.Success(Unit).also { savedCourses += course }
+        override fun end(course: MedicationCourse, lastDay: LocalDate, reason: EndReason) = AppResult.Success(Unit)
+        override fun changeDose(course: MedicationCourse, next: MedicationCourse) = AppResult.Success(Unit).also { doseChanges += course to next }
+        override fun deleteCourse(id: RecordId) = AppResult.Success(Unit)
+        override fun newDoseId() = RecordId("d")
+        override fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>> = flowOf(AppResult.Success(emptyList()))
+        override fun record(dose: DoseTaken) = AppResult.Success(Unit)
+        override fun deleteDose(id: RecordId) = AppResult.Success(Unit)
+    }
+
+    private val repository = Fake(listOf(MedicationWithCourses(iron, listOf(ironCourse)), MedicationWithCourses(amox, listOf(amoxCourse))))
+
+    private fun form(mode: FormMode) = MedicationFormViewModel(repository, clock, mode)
+
+    @Test
+    fun `a new medication typed in goes through the three steps and starts today`() {
+        val vm = form(FormMode.New)
+        assertEquals(1, vm.step.value)
+        vm.setQuery("Pantoprazole")
+        vm.next()
+        assertEquals("nothing chosen yet", 1, vm.step.value)
+        vm.typeIt()
+        vm.edit { it.copy(strength = "40 mg", form = "Tablet, delayed release") }
+        vm.next()
+        assertEquals(2, vm.step.value)
+        vm.edit { it.copy(repeat = Repeat.Days) }
+        vm.next()
+        assertEquals("Days needs a day", 2, vm.step.value)
+        vm.edit { it.copy(days = setOf(DayOfWeek.MONDAY), doses = listOf(ScheduledDose(LocalTime.of(20, 0), 0.5), ScheduledDose(LocalTime.of(8, 0), 1.0))) }
+        vm.next()
+        vm.edit { it.copy(shape = PillShape.Oval, color = PillColor.Cream, forDays = 10, indication = " Reflux ") }
+        assertTrue(vm.save() is AppResult.Success)
+
+        val (medication, course) = repository.started.single()
+        assertEquals("Pantoprazole", medication.name)
+        assertEquals("40 mg", medication.strength)
+        assertEquals("oval", medication.pillShape)
+        assertEquals("cream", medication.pillColor)
+        assertEquals(medication.id, course.medication)
+        assertEquals(today, course.start)
+        assertEquals(today.plusDays(9), course.lastDay)
+        assertEquals(Schedule.OnDays(setOf(DayOfWeek.MONDAY), listOf(ScheduledDose(LocalTime.of(8, 0), 1.0), ScheduledDose(LocalTime.of(20, 0), 0.5))), course.schedule)
+        assertEquals("tablet", course.doseUnit)
+        assertEquals("Reflux", course.indication)
+    }
+
+    @Test
+    fun `step 1 finds your ended medications, not the ones taken now, and picking one starts it again`() {
+        val vm = form(FormMode.New)
+        vm.setQuery("i")
+        // Collected while the screen shows them.
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { vm.matches.collect {} }
+        assertEquals(listOf("Amoxicillin"), vm.matches.value.map { it.medication.name })
+        vm.pick(vm.matches.value.single())
+        job.cancel()
+        assertEquals(2, vm.step.value)
+        vm.save()
+        val (medication, course) = repository.started.single()
+        assertEquals(amox.id, medication.id)
+        assertEquals(today, course.start)
+        assertNull("the old end is not carried over", course.lastDay)
+    }
+
+    @Test
+    fun `an edit corrects the medication and its course in place`() {
+        val vm = form(FormMode.Edit(iron.id))
+        assertEquals(2, vm.step.value)
+        assertEquals(TakeWith.WithFood, vm.draft.value.takeWith)
+        vm.edit { it.copy(strength = "325 mg", doses = it.doses.take(1)) }
+        assertFalse("step 2 is the first", vm.back())
+        vm.save()
+        assertEquals("325 mg", repository.savedMedications.single().strength)
+        val course = repository.savedCourses.single()
+        assertEquals(ironCourse.id, course.id)
+        assertEquals(ironCourse.start, course.start)
+        assertEquals(1, course.schedule.doses.size)
+        assertEquals(7, course.reorderLeadDays)
+    }
+
+    @Test
+    fun `a dose change starts the new course the day after the last day, and ends the old one`() {
+        val vm = form(FormMode.ChangeDose(iron.id, today))
+        assertEquals(today.plusDays(1), vm.draft.value.start)
+        vm.edit { it.copy(doses = listOf(ScheduledDose(LocalTime.of(8, 0), 2.0))) }
+        vm.save()
+        val (old, next) = repository.doseChanges.single()
+        assertEquals(ironCourse.id, old.id)
+        assertEquals(today.plusDays(1), next.start)
+        assertEquals(2.0, next.schedule.doses.single().amount)
+        assertEquals(TakeWith.WithFood, next.takeWith)
+    }
+}

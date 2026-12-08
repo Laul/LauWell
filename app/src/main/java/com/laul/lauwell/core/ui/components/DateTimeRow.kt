@@ -182,14 +182,18 @@ internal fun stepMinute(time: LocalTime, steps: Int): LocalTime =
 /** "7:40 AM". */
 internal fun timeText(time: LocalTime): String = clockTime(time)
 
+/**
+ * The strip of days alone, four in view, ending on [today] (also a course's last day in the end sheet, or its
+ * first day in the add flow).
+ */
 @Composable
-private fun DayStrip(
+internal fun DayStrip(
     day: LocalDate,
     onDayChange: (LocalDate) -> Unit,
     category: Category,
     today: LocalDate,
     firstDay: LocalDate,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val gap = 6.dp
     val days = remember(firstDay, today, day) { stripDays(firstDay, today, day) }
@@ -340,7 +344,7 @@ private fun TimeTile(
  * the value above or below the band, a haptic tick per step. Tapping the band puts the drums away.
  */
 @Composable
-private fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () -> Unit, category: Category) {
+internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () -> Unit, category: Category) {
     val colors = LauWellTheme.colors
     val categoryColor = colors.forCategory(category)
     val shape = LauWellTheme.shapes.drums

@@ -153,7 +153,7 @@ internal fun NewThingForm(kindLabel: String, initialName: String, onAdd: (String
 
 /** A one-line field on the panel color, with a 1.5dp `lineSoft` outline and an optional leading icon. */
 @Composable
-private fun PickerTextField(
+internal fun PickerTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
