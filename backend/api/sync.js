@@ -11,6 +11,8 @@
 // `limit` oldest changes of either. `things` is optional on push, so a phone from before it still syncs.
 // time_set false: the user gave a day but no time; time_utc is 00:00 of that day. Optional on push (true when
 // absent: a client from before migration 0002 always had a real time).
+// detail: the act's own fields (a detail table, 0005_medication_details.sql), { kind: table, ...columns } or null.
+// Each kind belongs to one metric. Optional on push: a record sent without it keeps the detail row it has.
 //
 // Latest edit wins: a change applies when its last moment (recorded or created, edited, deleted) is at least the
 // stored one's, so a resent change applies again and an older one is accepted but dropped. A deletion is final: a later
@@ -62,6 +64,40 @@ const THINGS = {
 };
 const TIMES = new Set(['created_at', 'edited_at', 'not_used_since', 'deleted_at', 'looked_up_at']);
 
+// The detail tables of acts: the metric whose records they detail, and their columns (record_id aside) as on the wire,
+// with their check. The database checks the rest (allowed keys, links). doses: [{ time: "08:00", amount? }];
+// scheduled_for: a local date and time to the minute, "2026-12-06T08:00", sent and read as text.
+const isNumber = Number.isFinite;
+const isClock = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isLocalMinute = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isDoses = (v) => Array.isArray(v)
+  && v.every((d) => d !== null && typeof d === 'object' && isClock(d.time) && isOptional(isNumber)(d.amount));
+const DETAILS = {
+  medication_course: {
+    metric: 'medication_course',
+    fields: {
+      medication_id: isId, repeat: isText, days_of_week: text, every_days: isOptional(isInt), doses: isDoses,
+      dose_unit: text, take_with: isText, indication: text, reorder_lead_days: isOptional(isInt),
+      max_per_day: isOptional(isInt), end_reason: text,
+    },
+  },
+  dose_taken: {
+    metric: 'medication_dose_taken',
+    fields: {
+      course_id: isId, medication_id: isId, taken_or_skipped: isText, scheduled_for: isOptional(isLocalMinute),
+      amount: isOptional(isNumber), unit: text, end_reason: text,
+    },
+  },
+};
+
+/** Whether `detail` (absent or null: none) is a known kind, of the record's metric, with its wire format. */
+function detailWellFormed(detail, metric) {
+  if (detail == null) return true;
+  const spec = typeof detail === 'object' && Object.hasOwn(DETAILS, detail.kind ?? '') ? DETAILS[detail.kind] : undefined;
+  return spec !== undefined && spec.metric === metric
+    && Object.entries(spec.fields).every(([name, check]) => check(detail[name]));
+}
+
 /** Whether `thing` has the wire format of its `kind`; the database checks the rest (supplies keys, links). */
 function thingWellFormed(thing) {
   const fields = Object.hasOwn(THINGS, thing?.kind ?? '') ? THINGS[thing.kind] : undefined;
@@ -74,7 +110,8 @@ function wellFormed(change) {
   if (!Object.entries(FIELDS).every(([name, check]) => check(change[name]))) return false;
   const values = change.values ?? {};
   const links = change.links ?? [];
-  return typeof values === 'object' && !Array.isArray(values)
+  return detailWellFormed(change.detail, change.metric_id)
+    && typeof values === 'object' && !Array.isArray(values)
     && Object.values(values).every(Number.isFinite)
     && Array.isArray(links)
     && links.every((l) => l !== null && typeof l === 'object' && isId(l.to_id) && isText(l.relation));
@@ -105,7 +142,27 @@ const UPSERT = `
      >= greatest(r.recorded_at, r.edited_at, r.deleted_at)
   RETURNING id`;
 
-/** Applies one change: the record, then its values and links replaced as a whole. False when an older edit. */
+/** The upsert of one detail table, by record_id: the whole row replaced. */
+function detailUpsert(kind) {
+  const columns = ['record_id', ...Object.keys(DETAILS[kind].fields)];
+  const casts = { doses: '::jsonb', scheduled_for: '::timestamp' };
+  const values = columns.map((c, i) => `$${i + 1}${casts[c] ?? ''}`);
+  const updates = columns.filter((c) => c !== 'record_id').map((c) => `${c} = excluded.${c}`);
+  return `INSERT INTO ${kind} (${columns.join(', ')}) VALUES (${values.join(', ')})
+    ON CONFLICT (record_id) DO UPDATE SET ${updates.join(', ')}`;
+}
+const DETAIL_UPSERTS = Object.fromEntries(Object.keys(DETAILS).map((kind) => [kind, detailUpsert(kind)]));
+
+async function applyDetail(tx, id, detail) {
+  const params = Object.keys(DETAILS[detail.kind].fields)
+    .map((c) => (c === 'doses' ? JSON.stringify(detail.doses) : detail[c] ?? null));
+  await tx.query(DETAIL_UPSERTS[detail.kind], [id, ...params]);
+}
+
+/**
+ * Applies one change: the record, then its values and links replaced as a whole, then its detail row when sent.
+ * False when an older edit.
+ */
 async function apply(tx, c) {
   const { rows } = await tx.query(UPSERT, [
     c.id, c.metric_id, c.shape, c.time_utc, c.end_time_utc ?? null, c.zone_offset_s ?? null, c.source,
@@ -120,6 +177,7 @@ async function apply(tx, c) {
   for (const link of c.links ?? []) {
     await tx.query('INSERT INTO record_link (from_id, to_id, relation) VALUES ($1, $2, $3)', [c.id, link.to_id, link.relation]);
   }
+  if (c.detail != null) await applyDetail(tx, c.id, c.detail);
   return true;
 }
 
@@ -194,9 +252,16 @@ const THING_PULLS = Object.fromEntries(Object.entries(THINGS).map(([kind, fields
   return [kind, `SELECT ${columns.join(', ')}, change_seq FROM ${kind} WHERE change_seq > $1 ORDER BY change_seq LIMIT $2`];
 }));
 
+// Each detail table read back as on the wire: doses as JSON (the driver parses jsonb), scheduled_for as text.
+const DETAIL_PULLS = Object.fromEntries(Object.entries(DETAILS).map(([kind, { fields }]) => {
+  const columns = Object.keys(fields)
+    .map((c) => (c === 'scheduled_for' ? `to_char(scheduled_for, 'YYYY-MM-DD"T"HH24:MI') AS scheduled_for` : c));
+  return [kind, `SELECT record_id, ${columns.join(', ')} FROM ${kind} WHERE record_id = ANY($1::uuid[])`];
+}));
+
 /**
  * The records and things changed after change number `after`, oldest change first: the `limit` oldest changes
- * of every table together. Records come with their values and links.
+ * of every table together. Records come with their values, links and detail (null when none).
  */
 export async function pull(tx, body) {
   const after = body?.after ?? 0;
@@ -228,6 +293,7 @@ export async function pull(tx, body) {
     change_seq: num(r.change_seq),
     values: {},
     links: [],
+    detail: null,
   }));
   if (records.length > 0) {
     const byId = new Map(records.map((r) => [r.id, r]));
@@ -237,6 +303,9 @@ export async function pull(tx, body) {
     const links = await tx.query(
       'SELECT from_id, to_id, relation FROM record_link WHERE from_id = ANY($1::uuid[]) ORDER BY to_id, relation', [ids]);
     for (const l of links.rows) byId.get(l.from_id).links.push({ to_id: l.to_id, relation: l.relation });
+    for (const [kind, sql] of Object.entries(DETAIL_PULLS)) {
+      for (const { record_id: id, ...detail } of (await tx.query(sql, [ids])).rows) byId.get(id).detail = { kind, ...detail };
+    }
   }
   return { records, things, next: last, more: seqs.length === limit };
 }

@@ -39,6 +39,7 @@ const mood = (fields = {}) => ({
   schema_version: 1,
   values: { value: 7 },
   links: [],
+  detail: null,
   ...fields,
 });
 
@@ -297,4 +298,96 @@ test('a medication travels with its own columns, its look and where its facts ca
 
   const refused = await pushThings('alice', { ...panto, id: randomUUID(), source: 'guess' }, { ...panto, id: randomUUID(), source: null });
   assert.deepEqual(refused.rejected.map((r) => r.reason), ['invalid', 'invalid']);
+});
+
+// The details of acts (0005): a course and its doses, each a record with its detail row.
+
+const medicationThing = () => ({
+  kind: 'medication', id: randomUUID(), name: 'Pantoprazole', note: null, created_at: T, edited_at: null,
+  not_used_since: null, deleted_at: null, brand: null, reference_code: null, form: null, strength: '40 mg', route: null,
+  active_ingredient: null, atc_code: null, pill_shape: null, pill_color: null, source: 'manual', looked_up_at: null,
+});
+
+const course = (medicationId, detail = {}, fields = {}) => mood({
+  metric_id: 'medication_course', shape: 'Interval', time_set: false, values: {},
+  time_utc: Date.parse('2026-12-01T05:00:00Z'),
+  detail: {
+    kind: 'medication_course', medication_id: medicationId, repeat: 'daily', days_of_week: null, every_days: null,
+    doses: [{ time: '08:00', amount: 1 }, { time: '20:00' }], dose_unit: 'tablet', take_with: 'before_food',
+    indication: 'Reflux', reorder_lead_days: 7, max_per_day: null, end_reason: null, ...detail,
+  },
+  ...fields,
+});
+
+const dose = (courseRecord, detail = {}) => mood({
+  metric_id: 'medication_dose_taken', shape: 'Event', values: {},
+  detail: {
+    kind: 'dose_taken', course_id: courseRecord.id, medication_id: courseRecord.detail.medication_id,
+    taken_or_skipped: 'taken', scheduled_for: '2026-12-06T08:00', amount: null, unit: null, end_reason: null, ...detail,
+  },
+});
+
+test('a course and its doses travel with their detail rows, and come back unchanged', async () => {
+  const panto = medicationThing();
+  const daily = course(panto.id);
+  const taken = dose(daily);
+  const skipped = dose(daily, { taken_or_skipped: 'skipped', scheduled_for: '2026-12-06T20:00' });
+  const asNeeded = dose(daily, { scheduled_for: null, amount: 0.5, unit: 'tablet' });
+  assert.deepEqual(
+    (await runAs('alice', (tx) => push(tx, { changes: [daily, taken, skipped, asNeeded], things: [panto] }))).rejected, []);
+
+  const { records } = await pullAs('alice');
+  assert.deepEqual(records.map(({ change_seq, ...r }) => r), [daily, taken, skipped, asNeeded]);
+});
+
+test('an edit replaces the detail row; a record sent without one keeps it; an older edit changes neither', async () => {
+  const panto = medicationThing();
+  const daily = course(panto.id);
+  await runAs('alice', (tx) => push(tx, { changes: [daily], things: [panto] }));
+  const { next } = await pullAs('alice');
+
+  const ended = { ...daily, end_time_utc: Date.parse('2026-12-08T05:00:00Z'), edited_at: T + 120_000,
+    detail: { ...daily.detail, end_reason: 'finished' } };
+  await pushAs('alice', ended);
+  const after = await pullAs('alice', { after: next });
+  assert.deepEqual(after.records.map((r) => r.detail.end_reason), ['finished']);
+
+  await pushAs('alice', { ...ended, edited_at: T + 180_000, note: 'from an older phone', detail: undefined });
+  await pushAs('alice', { ...daily, edited_at: T + 90_000, detail: { ...daily.detail, repeat: 'as_needed', doses: [] } });
+  const [last] = (await pullAs('alice')).records;
+  assert.equal(last.note, 'from an older phone');
+  assert.deepEqual(last.detail, ended.detail);
+});
+
+test('a detail row is refused when malformed, of another metric, or against the allowed keys', async () => {
+  const panto = medicationThing();
+  await pushThings('alice', panto);
+  const daily = course(panto.id);
+  const result = await pushAs('alice',
+    course(panto.id, { doses: [{ time: '8h' }] }),
+    course(panto.id, { kind: 'dose_taken' }),
+    course(panto.id, { kind: 'stock_count' }),
+    { ...dose(daily), metric_id: 'mood' },
+    dose(daily, { scheduled_for: '2026-12-06 08:00' }),
+    course(panto.id, { repeat: 'hourly' }),
+    course(panto.id, { repeat: 'days', days_of_week: null }),
+    course(panto.id, { take_with: 'with_wine' }),
+  );
+  assert.deepEqual(result.accepted, []);
+  assert.deepEqual(result.rejected.map((r) => r.reason), Array(8).fill('invalid'));
+});
+
+test('a dose waits for its course and its medication; neither can be someone else\'s', async () => {
+  const panto = medicationThing();
+  const daily = course(panto.id);
+  const taken = dose(daily);
+  assert.deepEqual((await pushAs('alice', daily, taken)).rejected.map((r) => r.reason), ['missing_link', 'missing_link']);
+  await pushThings('alice', panto);
+  assert.deepEqual((await pushAs('alice', daily, taken)).rejected, []);
+
+  const bobs = medicationThing();
+  await pushThings('bob', bobs);
+  assert.deepEqual((await pushAs('bob', dose(daily), course(panto.id))).rejected.map((r) => r.reason),
+    ['missing_link', 'missing_link']);
+  assert.deepEqual((await pullAs('bob')).records, []);
 });

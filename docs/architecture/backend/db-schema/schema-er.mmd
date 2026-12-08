@@ -2,8 +2,8 @@
 %% (Neon Postgres as the single source of truth; own users + auth_identities tables) and the Shared foundation review of 2026-11-07
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
 %% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); CARE_FACILITY, CARE_PROVIDER and SUPPLIER
-%% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE and DOSE_TAKEN in Room only until
-%% the task "Sync the details of acts"; the rest is a proposal (Planning: M9).
+%% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE and DOSE_TAKEN built
+%% 2026-12-07 (0005_medication_details.sql, synced with their record); the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
 erDiagram
@@ -170,7 +170,7 @@ erDiagram
   }
 
   MEDICATION_COURSE {
-    uuid record_id PK,FK "Interval, end optional; built in Room"
+    uuid record_id PK,FK "Interval, end optional; built (0005)"
     uuid medication_id FK
     text repeat "daily, days, every, as_needed"
     text days_of_week "ISO numbers: 1,3,5"
@@ -184,7 +184,7 @@ erDiagram
     text end_reason "why it stopped"
   }
   DOSE_TAKEN {
-    uuid record_id PK,FK "Event at the take; built in Room"
+    uuid record_id PK,FK "Event at the take; built (0005)"
     uuid course_id FK
     uuid medication_id FK
     text taken_or_skipped

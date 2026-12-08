@@ -36,14 +36,14 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 // Medication (db-schema/schema-tables.md → 4 and 5; Postgres: backend/db/migrations/0004_medication.sql for the
-// catalogue). Two tables, as the decision "Catalogue + occurrence" asks:
+// catalogue, 0005_medication_details.sql for the details). As the decision "Catalogue + occurrence" asks:
 // - `medication`, a Products catalogue: the drug. Synced like the other things (thing_outbox).
 // - `medication_course`, the detail table of a course: the course itself is a `record` (metric `medication_course`,
-//   an Interval from its first day to the day after its last), this row holds its own fields. The record syncs;
-//   these fields stay on the phone until the task "Sync the details of acts".
+//   an Interval from its first day to the day after its last), this row holds its own fields. It travels with its
+//   record ([RecordRows.course]): saved, queued, sent and pulled as one.
 // - `dose_taken`, the detail table of a dose taken or skipped: an Event record (metric `medication_dose_taken`) at the
-//   take's time, or for a skip at the scheduled time; this row says which course and scheduled dose it answers. Same
-//   sync as the courses.
+//   take's time, or for a skip at the scheduled time; this row says which course and scheduled dose it answers
+//   ([RecordRows.dose]). Same sync as the courses.
 
 @Entity(tableName = "medication")
 data class MedicationEntity(
@@ -136,8 +136,8 @@ data class CourseRows(
 val MedicationCourseMetric = MetricId("medication_course")
 
 /**
- * The medication catalogue and the courses. Lists leave out what was deleted. Writes that touch a record go through
- * [RecordDao.save] (its outbox), inside the repository's transaction.
+ * The medication catalogue and the courses. Lists leave out what was deleted. Courses and doses are written with their
+ * record by [RecordDao.save] (its outbox), inside the repository's transaction.
  */
 @Dao
 abstract class MedicationDao {
@@ -179,9 +179,6 @@ abstract class MedicationDao {
     )
     abstract suspend fun doseFor(courseId: String, scheduledFor: String): String?
 
-    @Upsert
-    abstract suspend fun upsertDose(dose: DoseTakenEntity)
-
     @Query("SELECT recorded_at FROM record WHERE id = :id")
     abstract suspend fun recordedAt(id: String): Long?
 
@@ -195,9 +192,6 @@ abstract class MedicationDao {
 
     @Upsert
     protected abstract suspend fun upsert(medication: MedicationEntity)
-
-    @Upsert
-    abstract suspend fun upsertCourse(course: MedicationCourseEntity)
 
     @Query("INSERT OR IGNORE INTO thing_outbox (thing_id, kind, version) VALUES (:id, :kind, 0)")
     protected abstract suspend fun addToOutbox(id: String, kind: String)
@@ -247,7 +241,7 @@ internal fun MedicationEntity.toMedication() = Medication(
  * The record and detail row of [course]: an Interval from 00:00 of its first day to 00:00 of the day after its last
  * (none while ongoing), in [zone], without a time of day. [recordedAt] and [editedAt] as for any entry.
  */
-internal fun MedicationCourse.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Instant?): Pair<RecordRows, MedicationCourseEntity> {
+internal fun MedicationCourse.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Instant?): RecordRows {
     val startAt = start.atStartOfDay(zone).toInstant()
     val record = RecordEntity(
         id = id.value,
@@ -283,7 +277,7 @@ internal fun MedicationCourse.toRows(zone: ZoneId, recordedAt: Instant, editedAt
         endReason = endReason?.key,
         maxPerDay = maxPerDay,
     )
-    return RecordRows(record, emptyList(), emptyList()) to detail
+    return RecordRows(record, emptyList(), emptyList(), course = detail)
 }
 
 /** The course of [rows]; null for one this version can't read (a schedule kind from a later version). */
@@ -352,7 +346,7 @@ internal fun LocalDateTime.toStored(): String = format(LocalMinute)
  * The record and detail row of [dose]: an Event at its [DoseTaken.time] in [zone], with a time of day. [recordedAt]
  * and [editedAt] as for any entry.
  */
-internal fun DoseTaken.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Instant?): Pair<RecordRows, DoseTakenEntity> {
+internal fun DoseTaken.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Instant?): RecordRows {
     val at = time.atZone(zone)
     val record = RecordEntity(
         id = id.value,
@@ -375,7 +369,7 @@ internal fun DoseTaken.toRows(zone: ZoneId, recordedAt: Instant, editedAt: Insta
         amount = amount,
         unit = unit,
     )
-    return RecordRows(record, emptyList(), emptyList()) to detail
+    return RecordRows(record, emptyList(), emptyList(), dose = detail)
 }
 
 /** The dose of [this]; null for one this version can't read. A take's local time is read with its own offset. */

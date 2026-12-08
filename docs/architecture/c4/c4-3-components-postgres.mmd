@@ -2,6 +2,8 @@
 %% Updated 2026-11-11: schema v1 provisioned on Neon (backend/db/migrations); the sync API deployed (backend/api);
 %% called by the app (EntrySync). Source: decisions of 2026-11-04 (Persistence, Raw readings, Provider: Neon), Identity (2026-11-06),
 %% Sync: our own (2026-11-09).
+%% Updated 2026-12-07 (Sync the details of acts): medication_course and dose_taken (0005) travel with their record, as
+%% its `detail` in push and pull.
 flowchart TB
   classDef app fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
   classDef store fill:#dbe8f5,stroke:#4b78a8,color:#16191C
@@ -16,7 +18,7 @@ flowchart TB
     direction TB
     VERIFY["<b>Token check</b><br/>Firebase ID token,<br/>firebase-admin verifyIdToken"]:::cloud
     MAP["<b>Request session</b><br/>one transaction per request as lauwell_api;<br/>app.begin_request maps the uid to users.id"]:::cloud
-    WRITE["<b>Push</b><br/>upserts records with values and links,<br/>latest edit wins, deletion final;<br/>each change accepted or refused with a reason"]:::cloud
+    WRITE["<b>Push</b><br/>upserts records with values, links<br/>and detail row (course, dose),<br/>latest edit wins, deletion final;<br/>each change accepted or refused with a reason"]:::cloud
     FEED["<b>Pull</b><br/>records and things with change_seq<br/>above the last one the phone saw, paged"]:::cloud
     RWRITE["<b>Readings writer</b><br/>upsert on the Health Connect record_id"]:::planned
   end
@@ -24,7 +26,7 @@ flowchart TB
   subgraph PG["Neon Postgres, AWS US East 2 (Ohio), plain Postgres (no provider features)"]
     direction TB
     USERS[("<b>users, auth_identity</b><br/>our own user key; every other table<br/>references users.id, never the Firebase uid")]:::store
-    ENT[("<b>Entries</b><br/>record, record_value, record_link;<br/>care_facility, care_provider, supplier;<br/>medication; change_seq for sync.<br/>Other product and the detail tables<br/>come with their features")]:::store
+    ENT[("<b>Entries</b><br/>record, record_value, record_link;<br/>care_facility, care_provider, supplier;<br/>medication; detail tables of acts:<br/>medication_course, dose_taken;<br/>change_seq for sync. Other products<br/>and details come with their features")]:::store
     RD[("<b>readings</b><br/>metric, time, quantity, value, origin,<br/>record_id unique. Every raw reading kept")]:::planned
     FILEM[("<b>file</b><br/>metadata, path in Cloud Storage")]:::store
     DER[("<b>Derived values</b><br/>resting HR per night, HR variability,<br/>time above a threshold, recomputable")]:::planned

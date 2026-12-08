@@ -126,13 +126,12 @@ class RoomMedicationRepository(
         val id = replacing?.let(::RecordId) ?: dose.id
         val recordedAt = dao.recordedAt(id.value)
         val now = clock.instant()
-        val (rows, detail) = dose.copy(id = id).toRows(
+        val rows = dose.copy(id = id).toRows(
             zone = zone(),
             recordedAt = recordedAt?.let(java.time.Instant::ofEpochMilli) ?: now,
             editedAt = if (recordedAt != null) now else null,
         )
         records.save(rows)
-        dao.upsertDose(detail)
     }
 
     override fun deleteDose(id: RecordId) = write { records.markDeleted(id.value, clock.millis()) }
@@ -143,17 +142,16 @@ class RoomMedicationRepository(
         dao.save((if (known) medication.copy(editedAt = clock.instant()) else medication).toEntity())
     }
 
-    /** The course's record (queued for the sync) and its detail row; first recorded kept on an edit. */
+    /** The course's record with its detail row, queued for the sync; first recorded kept on an edit. */
     private suspend fun saveCourseRows(course: MedicationCourse) {
         val recordedAt = dao.recordedAt(course.id.value)
         val now = clock.instant()
-        val (rows, detail) = course.toRows(
+        val rows = course.toRows(
             zone = zone(),
             recordedAt = recordedAt?.let(java.time.Instant::ofEpochMilli) ?: now,
             editedAt = if (recordedAt != null) now else null,
         )
         records.save(rows)
-        dao.upsertCourse(detail)
     }
 
     private fun write(change: suspend () -> Unit): AppResult<Unit> {

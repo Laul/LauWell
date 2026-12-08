@@ -15,6 +15,8 @@ import com.laul.lauwell.core.medication.Schedule
 import com.laul.lauwell.core.medication.ScheduledDose
 import com.laul.lauwell.core.medication.TakeWith
 import com.laul.lauwell.core.record.RecordId
+import com.laul.lauwell.core.sync.recordRowsFromWire
+import com.laul.lauwell.core.sync.toWire
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.thing.ThingSource
@@ -226,6 +228,37 @@ class RoomMedicationRepositoryTest {
 
         runBlocking { db.recordDao().clearUserData() }
         assertTrue(day(today).asNeeded.isEmpty())
+    }
+
+    @Test
+    fun `courses and doses are sent with their details, and a sign-out loses nothing once sent`() {
+        val today = LocalDate.of(2026, 12, 6)
+        repository.start(iron, course("c1", iron, LocalDate.of(2026, 12, 1), Schedule.OnDays(setOf(DayOfWeek.SUNDAY), twice)))
+        repository.start(panto, course("c2", panto, LocalDate.of(2026, 12, 1), Schedule.AsNeeded).copy(maxPerDay = 4, indication = "Reflux"))
+        awaitWrites()
+        repository.record(dose("d1", "c1", today.atTime(8, 0), DoseOutcome.Taken, today.atTime(9, 30)))
+        repository.record(dose("d2", "c1", today.atTime(20, 0), DoseOutcome.Skipped, null))
+        repository.record(DoseTaken(RecordId("a1"), RecordId("c2"), panto.id, null, DoseOutcome.Taken, today.atTime(13, 0), amount = 0.5, unit = "tablet"))
+        awaitWrites()
+        val medicationsBefore = medications()
+        val dayBefore = day(today)
+
+        // What the sync sends: each record with its detail row, through the wire format and back.
+        val dao = db.recordDao()
+        val sent = runBlocking { dao.rows(dao.queued().map { it.recordId }) }
+            .map { recordRowsFromWire(it.toWire()) }
+        assertEquals(listOf("c1", "c2"), sent.mapNotNull { it.course?.recordId }.sorted())
+        assertEquals(listOf("a1", "d1", "d2"), sent.mapNotNull { it.dose?.recordId }.sorted())
+        val things = runBlocking { dao.thingRows(dao.queuedThings().map { it.thingId }) }
+
+        runBlocking { dao.clearUserData() }
+        assertTrue(medications().isEmpty())
+
+        // The next sign-in pulls them back, doses before their course as a page may bring them.
+        runBlocking { dao.applyPulled(sent.sortedBy { it.course != null }, things, SyncCursorEntity(RecordCursor, "alice", changeSeq = 9)) }
+        assertEquals(medicationsBefore, medications())
+        assertEquals(dayBefore, day(today))
+        assertTrue(runBlocking { dao.queued() }.isEmpty())
     }
 
     @Test

@@ -87,13 +87,20 @@ data class RecordLinkEntity(
     val relation: String,
 )
 
-/** A record with its values and the links it holds. */
+/**
+ * A record with its values, the links it holds, and its detail row if its kind has one (at most one of [course] and
+ * [dose]): what is saved, sent and pulled as one.
+ */
 data class RecordRows(
     @Embedded val record: RecordEntity,
     @Relation(parentColumn = "id", entityColumn = "record_id")
     val values: List<RecordValueEntity>,
     @Relation(parentColumn = "id", entityColumn = "from_id")
     val links: List<RecordLinkEntity>,
+    @Relation(parentColumn = "id", entityColumn = "record_id")
+    val course: MedicationCourseEntity? = null,
+    @Relation(parentColumn = "id", entityColumn = "record_id")
+    val dose: DoseTakenEntity? = null,
 )
 
 @Dao
@@ -127,15 +134,23 @@ abstract class RecordDao {
     @Insert
     protected abstract suspend fun insertLinks(links: List<RecordLinkEntity>)
 
+    @Upsert
+    protected abstract suspend fun upsertCourseDetail(course: MedicationCourseEntity)
+
+    @Upsert
+    protected abstract suspend fun upsertDoseDetail(dose: DoseTakenEntity)
+
     /**
      * Writes [rows] whole, new or edited, in one transaction: the record, then its values and links in
-     * place of the old ones, and queues it for the sync. An upsert, not a replace, so the links other
-     * records hold to it stay.
+     * place of the old ones and its detail row, and queues it for the sync. An upsert, not a replace, so the links
+     * other records hold to it stay.
      */
     @Transaction
     open suspend fun save(rows: RecordRows) {
         require(rows.values.all { it.recordId == rows.record.id }) { "values of another record" }
         require(rows.links.all { it.fromId == rows.record.id }) { "links held by another record" }
+        require((rows.course?.recordId ?: rows.record.id) == rows.record.id) { "detail of another record" }
+        require((rows.dose?.recordId ?: rows.record.id) == rows.record.id) { "detail of another record" }
         upsertRecord(rows.record)
         replaceChildren(rows)
         enqueue(rows.record.id)
@@ -151,11 +166,17 @@ abstract class RecordDao {
     @Query("UPDATE record SET deleted_at = :at, edited_at = :at WHERE id = :id")
     protected abstract suspend fun setDeleted(id: String, at: Long)
 
+    /**
+     * Values and links replaced as a whole. The detail row is written when there is one, never removed: a record's kind
+     * never changes, and one pulled from a server without it keeps the local row.
+     */
     private suspend fun replaceChildren(rows: RecordRows) {
         deleteValues(rows.record.id)
         deleteLinks(rows.record.id)
         insertValues(rows.values)
         insertLinks(rows.links)
+        rows.course?.let { upsertCourseDetail(it) }
+        rows.dose?.let { upsertDoseDetail(it) }
     }
 
     // Sync (EntrySync) ------------------------------------------------------------------------------------
@@ -321,7 +342,7 @@ abstract class RecordDao {
     /**
      * Writes what was pulled from the server, all in one transaction with the new [cursor]: the things first, by
      * kind (a provider after the facility it works at), so an act pointing at one finds it; then every record,
-     * then values and links, so a link to a record later in the pull finds it. A record or thing that still waits
+     * then values, links and detail rows, so a link to a record later in the pull (a dose's course) finds it. A record or thing that still waits
      * in its outbox keeps the local edit; the server settles it when that edit is sent.
      */
     @Transaction

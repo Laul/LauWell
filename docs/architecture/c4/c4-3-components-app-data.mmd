@@ -11,7 +11,7 @@
 %% Built 2026-12-05 (Sync the catalogues of things): each save queues the thing in thing_outbox; EntrySync sends things
 %% before records and pulls both on one cursor (push / pull carry `things` beside the records).
 %% Built 2026-12-06 (Medication: catalogue + course): medication (a thing, synced) and medication_course (a record's detail
-%% row, on the phone until "Sync the details of acts") in Room, through MedicationRepository. Its screens: Care > Medications.
+%% row, synced with its record since 2026-12-07: RecordRows carries it, push and pull send it as `detail`) in Room, through MedicationRepository. Its screens: Care > Medications.
 %% Built 2026-12-06 (scheduled doses + dose log): dose_taken (detail row of an Event, same sync as the courses); each day's
 %% scheduled doses computed from the courses (planDays), never stored.
 %% Built 2026-11-18 (Form engine, M10): each loggable metric names an entry template in the registry (severity 0-10,

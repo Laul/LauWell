@@ -48,7 +48,9 @@ In M9 `RecordRepository` gets a Room-backed implementation; the outbox and its s
 table does not either. Since 2026-12-05 the same sync carries the catalogues of things (`thing_outbox`, sent before the
 entries); `ResourceRepository`'s callers do not change either. Since 2026-12-06 it also carries `medication`, the first
 Products catalogue; `MedicationRepository` (drug and course, *Medication: catalogue + course*) has no screen yet, so it
-gets a box in level 3 but no column here until Care > Medications uses it.
+gets a box in level 3 but no column here until Care > Medications uses it. Since 2026-12-07 a course's and a dose's
+detail rows travel with their record (*Sync the details of acts*, Postgres `0005_medication_details.sql`): a field of
+the entries' sync, not a new box.
 
 A record's time of day is optional (M10, 2026-11-28, decision *Recording time is optional*): `record.time_set` false
 means a day without a time, stored at its 00:00 (Room version 6, Postgres migration `0002_record_time_set.sql`, the

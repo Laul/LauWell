@@ -7,6 +7,8 @@ import com.laul.lauwell.core.data.RecordEntity
 import com.laul.lauwell.core.data.RecordLinkEntity
 import com.laul.lauwell.core.data.RecordRows
 import com.laul.lauwell.core.data.RecordValueEntity
+import com.laul.lauwell.core.data.DoseTakenEntity
+import com.laul.lauwell.core.data.MedicationCourseEntity
 import com.laul.lauwell.core.data.MedicationEntity
 import com.laul.lauwell.core.data.ProductColumns
 import com.laul.lauwell.core.data.ResourceColumns
@@ -95,6 +97,39 @@ class HttpSyncApiTest {
         assertEquals(untimed, recordRowsFromWire(untimed.toWire()))
         val older = entry.toWire().apply { remove("time_set") }
         assertEquals(true, recordRowsFromWire(older).record.timeSet)
+    }
+
+    @Test
+    fun `a record's detail row travels with it, and a record without one or of an unknown kind has none`() {
+        val courseId = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+        val course = RecordRows(
+            record = entry.record.copy(id = courseId, metricId = "medication_course", shape = "Interval", timeSet = false),
+            values = emptyList(), links = emptyList(),
+            course = MedicationCourseEntity(
+                recordId = courseId, medicationId = medication.id, repeat = "days", daysOfWeek = "1,3,5",
+                doses = """[{"time":"08:00","amount":1},{"time":"20:00"}]""", doseUnit = "tablet", takeWith = "before_food",
+                indication = "Reflux", reorderLeadDays = 7, endReason = "dose_changed",
+            ),
+        )
+        val dose = RecordRows(
+            record = entry.record.copy(metricId = "medication_dose_taken", shape = "Event"),
+            values = emptyList(), links = emptyList(),
+            dose = DoseTakenEntity(
+                recordId = entry.record.id, courseId = courseId, medicationId = medication.id, takenOrSkipped = "taken",
+                scheduledFor = "2026-12-06T08:00", amount = 0.5, unit = "tablet",
+            ),
+        )
+        for (rows in listOf(course, dose)) assertEquals(rows, recordRowsFromWire(rows.toWire()))
+
+        val detail = course.toWire().getJSONObject("detail")
+        assertEquals("medication_course", detail.getString("kind"))
+        assertEquals("08:00", detail.getJSONArray("doses").getJSONObject(0).getString("time"))
+        assertEquals(false, detail.has("record_id"))
+        assertEquals(JSONObject.NULL, detail.get("max_per_day"))
+        assertEquals(JSONObject.NULL, entry.toWire().get("detail"))
+        assertEquals(entry, recordRowsFromWire(entry.toWire().apply { remove("detail") }))
+        val unknown = dose.toWire().apply { getJSONObject("detail").put("kind", "stock_count") }
+        assertEquals(dose.copy(dose = null), recordRowsFromWire(unknown))
     }
 
     @Test
