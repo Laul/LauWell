@@ -50,6 +50,13 @@ data class MedicationDetail(
 ) {
     val medication get() = entry.medication
     val asNeeded: Boolean get() = current?.schedule == Schedule.AsNeeded
+
+    /** The course that follows [current] (a dose change starting tomorrow), or null. */
+    val next: MedicationCourse? get() = current?.let { c -> entry.courses.filter { it.start.isAfter(c.start) }.minByOrNull { it.start } }
+
+    /** [current] was ended and runs to its last day: the end can be undone unless a new course already follows. */
+    val ending: Boolean get() = current?.endReason != null
+    val canUndoEnd: Boolean get() = ending && next == null
 }
 
 /**
@@ -80,6 +87,16 @@ class MedicationDetailViewModel(
     fun end(lastDay: LocalDate, reason: EndReason): AppResult<Unit> {
         val course = detail.value?.current ?: return AppResult.Error(IllegalStateException("No course"), "Nothing to end")
         return repository.end(course, lastDay, reason)
+    }
+
+    /** Takes the end back: the course goes on, and the medication is in use again. */
+    fun undoEnd(): AppResult<Unit> {
+        val detail = detail.value ?: return AppResult.Error(IllegalStateException("No detail"), "Nothing to undo")
+        val course = detail.current?.takeIf { detail.canUndoEnd }
+            ?: return AppResult.Error(IllegalStateException("No end to undo"), "Nothing to undo")
+        val saved = repository.saveCourse(course.copy(lastDay = null, endReason = null))
+        if (saved is AppResult.Error || detail.medication.notUsedSince == null) return saved
+        return repository.saveMedication(detail.medication.copy(notUsedSince = null))
     }
 }
 

@@ -95,6 +95,16 @@ fun relativeDayText(day: LocalDate, today: LocalDate): String = when (day) {
 }
 
 /**
+ * A course that was ended but still runs to its last day: "Ends {today} · dose changed". Null for a course with no
+ * end set, or only a planned one ("for N days", no reason): that one can still be ended early.
+ */
+fun endingText(course: MedicationCourse, today: LocalDate): String? {
+    val reason = course.endReason ?: return null
+    val lastDay = course.lastDay ?: return null
+    return "Ends {${relativeDayText(lastDay, today).lowercase()}} · ${reason.label.lowercase()}"
+}
+
+/**
  * An earlier course, two lines (board 7): "{1} capsule · {8:00 PM}" (or how often, as needed), then
  * "3 Oct to 12 Nov · dose changed".
  */

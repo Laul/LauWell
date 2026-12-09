@@ -1,5 +1,6 @@
 package com.laul.lauwell.feature.medications
 
+import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.medication.DoseTaken
@@ -28,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
@@ -144,6 +146,30 @@ class MedicationFormViewModelTest {
         assertEquals(ironCourse.start, course.start)
         assertEquals(1, course.schedule.doses.size)
         assertEquals(7, course.reorderLeadDays)
+    }
+
+    @Test
+    fun `an end can be undone until a new course follows it`() {
+        val endedIron = ironCourse.copy(lastDay = today, endReason = EndReason.SideEffects)
+        repository.medications.value = AppResult.Success(listOf(MedicationWithCourses(iron.copy(notUsedSince = now), listOf(endedIron))))
+        val vm = MedicationDetailViewModel(repository, clock, iron.id)
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { vm.detail.collect {} }
+        assertTrue(vm.detail.value!!.canUndoEnd)
+        assertTrue(vm.undoEnd() is AppResult.Success)
+        val course = repository.savedCourses.single()
+        assertNull(course.lastDay)
+        assertNull(course.endReason)
+        assertNull(repository.savedMedications.single().notUsedSince)
+
+        val next = MedicationCourse(RecordId("c9"), iron.id, today.plusDays(1), schedule = Schedule.Daily(listOf(ScheduledDose(LocalTime.of(8, 0), 2.0))))
+        repository.medications.value = AppResult.Success(listOf(MedicationWithCourses(iron, listOf(next, endedIron.copy(endReason = EndReason.DoseChanged)))))
+        shadowOf(Looper.getMainLooper()).idle()
+        val detail = vm.detail.value!!
+        job.cancel()
+        assertTrue(detail.ending)
+        assertEquals(next.id, detail.next?.id)
+        assertFalse("a dose change is undone by editing the new course", detail.canUndoEnd)
+        assertTrue(vm.undoEnd() is AppResult.Error)
     }
 
     @Test

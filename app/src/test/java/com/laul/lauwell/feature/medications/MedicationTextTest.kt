@@ -87,6 +87,18 @@ class MedicationTextTest {
     }
 
     @Test
+    fun `an ended course still running says when and why, a planned end does not`() {
+        val iron = med("m1", "Iron")
+        val c = course("c1", iron, Schedule.Daily(at(20)))
+        assertNull(endingText(c, today))
+        assertNull("a planned end can still be ended early", endingText(c.copy(lastDay = today.plusDays(3)), today))
+        val ended = c.copy(lastDay = today, endReason = EndReason.SideEffects)
+        assertEquals("Ends {today} · ${EndReason.SideEffects.label.lowercase()}", endingText(ended, today))
+        assertEquals("{8:00 PM} · daily · ends {today}", listLine(Listed(iron, ended), today))
+        assertEquals("{8:00 PM} · daily", listLine(Listed(iron, c.copy(lastDay = today.plusDays(3))), today))
+    }
+
+    @Test
     fun `a day's dot is teal all on time, amber with a late take, empty with a miss, open while doses are due`() {
         val iron = med("m1", "Iron")
         val c = course("c1", iron, Schedule.Daily(at(8, 20)))

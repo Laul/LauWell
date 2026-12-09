@@ -99,14 +99,14 @@ private fun MedicationsContent(
                     Section("Scheduled") {
                         if (data.scheduled.isEmpty()) Note(if (data.isEmpty) "No medications yet." else "Nothing scheduled.")
                         data.scheduled.forEachIndexed { i, listed ->
-                            MedicationRow(listed.medication, scheduleLine(listed.course), { onOpen(listed.medication.id) }, divider = i < data.scheduled.lastIndex)
+                            MedicationRow(listed.medication, listLine(listed, LocalDate.now()), { onOpen(listed.medication.id) }, divider = i < data.scheduled.lastIndex)
                         }
                         DashedButton("Add a medication", onClick = onAdd, modifier = Modifier.padding(top = 10.dp))
                     }
                     if (data.asNeeded.isNotEmpty()) {
                         Section("As needed") {
                             data.asNeeded.forEachIndexed { i, listed ->
-                                MedicationRow(listed.medication, scheduleLine(listed.course), { onOpen(listed.medication.id) }, divider = i < data.asNeeded.lastIndex)
+                                MedicationRow(listed.medication, listLine(listed, LocalDate.now()), { onOpen(listed.medication.id) }, divider = i < data.asNeeded.lastIndex)
                             }
                         }
                     }
@@ -115,6 +115,12 @@ private fun MedicationsContent(
             }
         }
     }
+}
+
+/** A list row's second line: the schedule, then "ends today" once it was ended but runs to its last day. */
+internal fun listLine(listed: Listed, today: LocalDate): String {
+    val lastDay = listed.course.lastDay?.takeIf { listed.course.endReason != null }
+    return scheduleLine(listed.course) + (lastDay?.let { " · ends {${relativeDayText(it, today).lowercase()}}" } ?: "")
 }
 
 /** The folded "Ended" panel (board 6): its count, then once opened the medications, each with when it ended. */

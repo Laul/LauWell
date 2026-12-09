@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Category
+import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.di.appViewModel
 import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
@@ -49,6 +50,7 @@ import com.laul.lauwell.core.ui.components.FilledButton
 import com.laul.lauwell.core.ui.components.IconAction
 import com.laul.lauwell.core.ui.components.LauWellBottomSheet
 import com.laul.lauwell.core.ui.components.OptionChip
+import com.laul.lauwell.core.ui.components.Panel
 import com.laul.lauwell.core.ui.components.PillTile
 import com.laul.lauwell.core.ui.components.PillTileSize
 import com.laul.lauwell.core.ui.components.ScreenColumn
@@ -77,8 +79,17 @@ fun MedicationDetailScreen(
     val viewModel = appViewModel(key = "medication-${id.value}") { MedicationDetailViewModel(medicationRepository, Clock.systemDefaultZone(), id) }
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     var ending by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val today = remember { viewModel.today() }
-    DetailContent(detail, today, onBack, onEdit, onEnd = { ending = true }, onTakeAgain)
+    fun report(result: AppResult<Unit>) {
+        error = (result as? AppResult.Error)?.let { it.message ?: "Couldn't save" }
+    }
+    DetailContent(
+        detail, today, error, onBack, onEdit,
+        onEnd = { error = null; ending = true },
+        onUndoEnd = { report(viewModel.undoEnd()) },
+        onTakeAgain = onTakeAgain,
+    )
     val current = detail?.current
     EndSheet(
         visible = ending && current != null,
@@ -88,7 +99,7 @@ fun MedicationDetailScreen(
         onDismiss = { ending = false },
         onEnd = { lastDay, reason ->
             ending = false
-            if (reason == EndReason.DoseChanged) onChangeDose(lastDay) else viewModel.end(lastDay, reason)
+            if (reason == EndReason.DoseChanged) onChangeDose(lastDay) else report(viewModel.end(lastDay, reason))
         },
     )
 }
@@ -97,9 +108,11 @@ fun MedicationDetailScreen(
 private fun DetailContent(
     detail: MedicationDetail?,
     today: LocalDate,
+    error: String?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEnd: () -> Unit,
+    onUndoEnd: () -> Unit,
     onTakeAgain: () -> Unit,
 ) {
     val colors = LauWellTheme.colors
@@ -140,8 +153,12 @@ private fun DetailContent(
                     }
                 }
             }
-            if (current != null) DangerOutlineButton("End this medication", onClick = onEnd)
-            else DashedButton("Take it again", onClick = onTakeAgain)
+            when {
+                current == null -> DashedButton("Take it again", onClick = onTakeAgain)
+                detail.ending -> Ending(detail, today, onUndoEnd)
+                else -> DangerOutlineButton("End this medication", onClick = onEnd)
+            }
+            error?.let { BasicText(it, style = type.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.danger)) }
         }
     }
 }
@@ -161,6 +178,34 @@ private fun Schedule(course: MedicationCourse, today: LocalDate) {
         val ends = course.lastDay
         ValueRow(if (course.start.isAfter(today)) "Starts" else "Since", monoSpans(relativeDayText(course.start, today)), last = ends == null)
         if (ends != null) ValueRow("Ends", monoSpans(relativeDayText(ends, today)), last = true)
+    }
+}
+
+/**
+ * In place of "End this medication" once it was ended but runs to its last day: when and why, what follows (the new
+ * dose), and "Undo end" when nothing follows yet.
+ */
+@Composable
+private fun Ending(detail: MedicationDetail, today: LocalDate, onUndoEnd: () -> Unit) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    val current = detail.current ?: return
+    Panel {
+        Column(Modifier.padding(vertical = LauWellTheme.spacing.sm), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(
+                monoSpans(endingText(current, today) ?: return@Column),
+                style = type.body.copy(fontWeight = FontWeight.Medium, color = colors.ink),
+            )
+            val next = detail.next
+            BasicText(
+                if (next != null) monoSpans("New dose from {${relativeDayText(next.start, today).lowercase()}}: ${scheduleLine(next)}")
+                else monoSpans("Its doses can still be logged until then."),
+                style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
+            )
+            if (detail.canUndoEnd) {
+                StrokeButton("Undo end", onClick = onUndoEnd, modifier = Modifier.padding(top = LauWellTheme.spacing.xs))
+            }
+        }
     }
 }
 
@@ -314,7 +359,20 @@ private fun sampleDetail(): MedicationDetail {
 private fun DetailPreview() {
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            DetailContent(sampleDetail(), Samples.today, {}, {}, {}, {})
+            DetailContent(sampleDetail(), Samples.today, null, {}, {}, {}, {}, {})
+        }
+    }
+}
+
+@Preview(name = "Medication ending", widthDp = 390, heightDp = 844)
+@Composable
+private fun EndingPreview() {
+    val detail = sampleDetail()
+    val ended = detail.current!!.copy(lastDay = Samples.today, endReason = EndReason.SideEffects)
+    val entry = detail.entry.copy(courses = detail.entry.courses.map { if (it.id == ended.id) ended else it })
+    LauWellTheme {
+        Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
+            DetailContent(detail.copy(entry = entry, current = ended), Samples.today, null, {}, {}, {}, {}, {})
         }
     }
 }
