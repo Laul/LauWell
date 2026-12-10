@@ -128,6 +128,12 @@ The final medication boards (Fold closed, 390x844): Today section and recording 
 
 - Open: `docs/designs/final-medications-folded.html`
 
+### Add a medication, flow A v3 (folded phone)
+
+The add-medication flow to build (Fold closed, 390x844): one form for Health Canada and typed medications, locked fields with a tooltip, 12-shape picker and color row, disabled Add button with a "still needed" line, Repeats pills (Daily, On each, Every few days, As needed) with time-of-day icons. Static export from the Claude design canvas, 2026-12-09; replaces the add flow in final-medications-folded.html.
+
+- Open: `docs/designs/add-medication-flow-v3.html`
+
 ## Requirements and Specifications
 
 ### Review of existing health apps
