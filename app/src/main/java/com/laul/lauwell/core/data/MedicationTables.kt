@@ -64,7 +64,8 @@ data class MedicationEntity(
 /**
  * A course's own fields; [recordId] is its `record`'s id. The schedule: [repeat] (`daily`, `days`, `every`,
  * `as_needed`), [daysOfWeek] for `days` (ISO numbers, Monday 1: "1,3,5"), [everyDays] for `every`, and [doses], one
- * take per scheduled time as JSON (`[{"time":"08:00","amount":1}]`, amount optional; `[]` as needed). [takeWith] and
+ * take per scheduled time as JSON (`[{"time":"08:00","amount":1}]`, amount optional; `[]` as needed; `"day":4`, ISO
+ * Thursday, for a take on that weekday only). [takeWith] and
  * [endReason] store their enum's key.
  */
 @Entity(
@@ -321,8 +322,11 @@ private fun lastDayBefore(endUtc: Long, offset: ZoneOffset): LocalDate =
 
 internal fun dosesToJson(doses: List<ScheduledDose>): String =
     JSONArray(
-        doses.sortedBy { it.time }.map { dose ->
-            JSONObject().put("time", dose.time.toString()).apply { dose.amount?.let { put("amount", it) } }
+        doses.sortedWith(compareBy<ScheduledDose> { it.day }.thenBy { it.time }).map { dose ->
+            JSONObject().put("time", dose.time.toString()).apply {
+                dose.amount?.let { put("amount", it) }
+                dose.day?.let { put("day", it.value) }
+            }
         },
     ).toString()
 
@@ -331,7 +335,11 @@ internal fun dosesFromJson(json: String): List<ScheduledDose>? = runCatching {
     val array = JSONArray(json)
     (0 until array.length()).map { i ->
         val dose = array.getJSONObject(i)
-        ScheduledDose(LocalTime.parse(dose.getString("time")), if (dose.isNull("amount")) null else dose.getDouble("amount"))
+        ScheduledDose(
+            LocalTime.parse(dose.getString("time")),
+            if (dose.isNull("amount")) null else dose.getDouble("amount"),
+            if (dose.isNull("day")) null else java.time.DayOfWeek.of(dose.getInt("day")),
+        )
     }
 }.getOrNull()
 

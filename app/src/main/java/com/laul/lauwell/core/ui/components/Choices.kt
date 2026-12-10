@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -49,9 +50,9 @@ import com.laul.lauwell.core.ui.theme.LauWellTheme
  * `surface`; the chosen one filled with ink. Lay several out in a wrapping row.
  */
 @Composable
-fun OptionChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun OptionChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pill: Boolean = false) {
     val colors = LauWellTheme.colors
-    val shape = LauWellTheme.shapes.control
+    val shape = if (pill) CircleShape else LauWellTheme.shapes.control
     Box(
         modifier = modifier
             .height(40.dp)

@@ -68,15 +68,25 @@ sealed interface Schedule {
     /** Whether doses are due on [day] of a course that started on [start]. As needed: never scheduled. */
     fun isDue(day: LocalDate, start: LocalDate): Boolean
 
+    /** The takes of [day] when it is due: those for every day, and those set for its weekday ("On each…"). */
+    fun dosesOn(day: LocalDate): List<ScheduledDose> = doses.filter { it.day == null || it.day == day.dayOfWeek }
+
     data class Daily(override val doses: List<ScheduledDose>) : Schedule {
         override fun isDue(day: LocalDate, start: LocalDate) = true
     }
 
-    /** On [days] of the week only (Mon, Wed, Fri). */
+    /**
+     * On [days] of the week only (Mon, Wed, Fri). A take with a [ScheduledDose.day] is for that day only (design flow A
+     * v3, "On each…": Monday 8:00 AM, Thursday 8:00 PM), one without is for each of [days].
+     */
     data class OnDays(val days: Set<DayOfWeek>, override val doses: List<ScheduledDose>) : Schedule {
         init {
             require(days.isNotEmpty()) { "at least one day" }
+            require(doses.all { it.day == null || it.day in days }) { "a take's day is one of the days" }
         }
+
+        /** Whether each day has its own takes. */
+        val perDay: Boolean get() = doses.any { it.day != null }
 
         override fun isDue(day: LocalDate, start: LocalDate) = day.dayOfWeek in days
     }
@@ -99,8 +109,11 @@ sealed interface Schedule {
     }
 }
 
-/** One take of a scheduled day: at local [time], [amount] of the course's unit (1 tablet); null when not said. */
-data class ScheduledDose(val time: LocalTime, val amount: Double? = null) {
+/**
+ * One take of a scheduled day: at local [time], [amount] of the course's unit (1 tablet), null when not said. [day]:
+ * only on that weekday ("On each…" with a time per day); null: on every day the schedule is due.
+ */
+data class ScheduledDose(val time: LocalTime, val amount: Double? = null, val day: DayOfWeek? = null) {
     init {
         require(amount == null || amount > 0) { "an amount is more than 0" }
     }

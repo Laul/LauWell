@@ -45,10 +45,10 @@ import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.ui.components.DashedButton
 import com.laul.lauwell.core.ui.components.IconAction
 import com.laul.lauwell.core.ui.components.LauWellIcon
+import com.laul.lauwell.core.ui.components.MedicationForm
 import com.laul.lauwell.core.ui.components.Panel
 import com.laul.lauwell.core.ui.components.PillColor
 import com.laul.lauwell.core.ui.components.PillLook
-import com.laul.lauwell.core.ui.components.PillShape
 import com.laul.lauwell.core.ui.components.PillTile
 import com.laul.lauwell.core.ui.components.ScreenColumn
 import com.laul.lauwell.core.ui.components.Section
@@ -56,10 +56,10 @@ import com.laul.lauwell.core.ui.components.UnderlineTabs
 import com.laul.lauwell.core.ui.components.monoSpans
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.DayOfWeek
 
 /**
  * Care › Medications (design board 6): the medications taken now, scheduled then as needed, a dashed row to add
@@ -256,8 +256,8 @@ internal fun Note(text: String, modifier: Modifier = Modifier) {
 
 /** The pill as described, or null (the medication icon). */
 internal fun Medication.look(): PillLook? {
-    val shape = PillShape.fromKey(pillShape) ?: return null
-    return PillLook(shape, PillColor.fromKey(pillColor) ?: PillColor.White)
+    val form = MedicationForm.fromKey(pillShape) ?: MedicationForm.fromLabel(form) ?: return null
+    return PillLook(form, PillColor.fromKey(pillColor) ?: PillColor.White)
 }
 
 // Previews ---------------------------------------------------------------------------------------------------------
@@ -266,17 +266,17 @@ internal object Samples {
     val now: Instant = Instant.parse("2026-12-05T20:00:00Z")
     val today: LocalDate = LocalDate.of(2026, 12, 5)
 
-    private fun med(id: String, name: String, strength: String, form: String? = null, shape: PillShape? = null, color: PillColor? = null) =
+    private fun med(id: String, name: String, strength: String, form: String? = null, shape: MedicationForm? = null, color: PillColor? = null) =
         Medication(ThingId(id), name, strength, form = form, pillShape = shape?.key, pillColor = color?.key, createdAt = now)
 
     private fun daily(id: String, med: Medication, vararg hours: Int, start: LocalDate = today.minusDays(20)) = MedicationCourse(
         RecordId(id), med.id, start, schedule = Schedule.Daily(hours.map { ScheduledDose(LocalTime.of(it, 0), 1.0) }), doseUnit = "capsule",
     )
 
-    val iron = med("m6", "Iron", "300 mg", "Capsule", PillShape.Capsule, PillColor.Red)
+    val iron = med("m6", "Iron", "300 mg", "Capsule", MedicationForm.Capsule, PillColor.Red)
     val all: List<MedicationWithCourses> = listOf(
-        MedicationWithCourses(med("m1", "Vitamin D", "1000 IU", shape = PillShape.Softgel, color = PillColor.Yellow), listOf(daily("c1", med("m1", "", ""), 8))),
-        MedicationWithCourses(med("m2", "Pantoprazole", "40 mg", shape = PillShape.Oval, color = PillColor.Yellow), listOf(daily("c2", med("m2", "", ""), 8, 20))),
+        MedicationWithCourses(med("m1", "Vitamin D", "1000 IU", shape = MedicationForm.Softgel, color = PillColor.Yellow), listOf(daily("c1", med("m1", "", ""), 8))),
+        MedicationWithCourses(med("m2", "Pantoprazole", "40 mg", shape = MedicationForm.Tablet, color = PillColor.Yellow), listOf(daily("c2", med("m2", "", ""), 8, 20))),
         MedicationWithCourses(med("m3", "Magnesium", "200 mg"), listOf(daily("c3", med("m3", "", ""), 20))),
         MedicationWithCourses(
             iron,
@@ -290,7 +290,7 @@ internal object Samples {
             listOf(MedicationCourse(RecordId("c7"), ThingId("m7"), today.minusDays(30), schedule = Schedule.OnDays(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), listOf(ScheduledDose(LocalTime.of(20, 0)))))),
         ),
         MedicationWithCourses(
-            med("m8", "Paracetamol", "500 mg", shape = PillShape.Tablet, color = PillColor.White),
+            med("m8", "Paracetamol", "500 mg", shape = MedicationForm.Tablet, color = PillColor.White),
             listOf(MedicationCourse(RecordId("c8"), ThingId("m8"), today.minusDays(30), schedule = Schedule.AsNeeded, maxPerDay = 4)),
         ),
         MedicationWithCourses(

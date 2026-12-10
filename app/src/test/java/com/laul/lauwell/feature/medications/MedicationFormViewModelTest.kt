@@ -16,7 +16,7 @@ import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.ui.components.PillColor
-import com.laul.lauwell.core.ui.components.PillShape
+import com.laul.lauwell.core.ui.components.MedicationForm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -84,35 +84,42 @@ class MedicationFormViewModelTest {
     private fun form(mode: FormMode) = MedicationFormViewModel(repository, clock, mode)
 
     @Test
-    fun `a new medication typed in goes through the three steps and starts today`() {
+    fun `a new medication typed in goes from find to one form, saved only once name, strength and form are there`() {
         val vm = form(FormMode.New)
         assertEquals(1, vm.step.value)
-        vm.setQuery("Pantoprazole")
-        vm.next()
-        assertEquals("nothing chosen yet", 1, vm.step.value)
+        vm.setQuery("Calcium")
         vm.typeIt()
-        vm.edit { it.copy(strength = "40 mg", form = "Tablet, delayed release") }
-        vm.next()
         assertEquals(2, vm.step.value)
-        vm.edit { it.copy(repeat = Repeat.Days) }
-        vm.next()
-        assertEquals("Days needs a day", 2, vm.step.value)
-        vm.edit { it.copy(days = setOf(DayOfWeek.MONDAY), doses = listOf(ScheduledDose(LocalTime.of(20, 0), 0.5), ScheduledDose(LocalTime.of(8, 0), 1.0))) }
-        vm.next()
-        vm.edit { it.copy(shape = PillShape.Oval, color = PillColor.Cream, forDays = 10, indication = " Reflux ") }
+        assertEquals("Calcium", vm.draft.value.name)
+        assertEquals(listOf("Strength", "Form"), vm.draft.value.stillNeeded)
+        assertTrue(vm.save() is AppResult.Error)
+        assertTrue(repository.started.isEmpty())
+
+        vm.edit { it.copy(amount = "500", form = MedicationForm.Capsule, color = PillColor.Blue, forDays = 10, note = " At lunch ") }
+        vm.edit { it.withRepeat(Repeat.OnEach) }
+        assertEquals("On each needs a day", listOf("Days"), vm.draft.value.stillNeeded)
+        vm.edit { it.toggleDay(DayOfWeek.MONDAY).toggleDay(DayOfWeek.THURSDAY) }
+        val thursday = vm.draft.value.dosesFor(DayOfWeek.THURSDAY).single()
+        vm.edit { it.replace(thursday, ScheduledDose(LocalTime.of(20, 0), 2.0, DayOfWeek.THURSDAY)) }
         assertTrue(vm.save() is AppResult.Success)
 
         val (medication, course) = repository.started.single()
-        assertEquals("Pantoprazole", medication.name)
-        assertEquals("40 mg", medication.strength)
-        assertEquals("oval", medication.pillShape)
-        assertEquals("cream", medication.pillColor)
-        assertEquals(medication.id, course.medication)
+        assertEquals("Calcium", medication.name)
+        assertEquals("500 mg", medication.strength)
+        assertEquals("Capsule", medication.form)
+        assertEquals("capsule", medication.pillShape)
+        assertEquals("blue", medication.pillColor)
         assertEquals(today, course.start)
         assertEquals(today.plusDays(9), course.lastDay)
-        assertEquals(Schedule.OnDays(setOf(DayOfWeek.MONDAY), listOf(ScheduledDose(LocalTime.of(8, 0), 1.0), ScheduledDose(LocalTime.of(20, 0), 0.5))), course.schedule)
-        assertEquals("tablet", course.doseUnit)
-        assertEquals("Reflux", course.indication)
+        assertEquals(
+            Schedule.OnDays(
+                setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY),
+                listOf(ScheduledDose(LocalTime.of(8, 0), 1.0, DayOfWeek.MONDAY), ScheduledDose(LocalTime.of(20, 0), 2.0, DayOfWeek.THURSDAY)),
+            ),
+            course.schedule,
+        )
+        assertEquals("capsule", course.doseUnit)
+        assertEquals("At lunch", course.note)
     }
 
     @Test
@@ -125,6 +132,9 @@ class MedicationFormViewModelTest {
         vm.pick(vm.matches.value.single())
         job.cancel()
         assertEquals(2, vm.step.value)
+        assertTrue("back to the search", vm.back())
+        vm.pick(MedicationWithCourses(amox, listOf(amoxCourse)))
+        vm.edit { it.copy(form = MedicationForm.Tablet) }
         vm.save()
         val (medication, course) = repository.started.single()
         assertEquals(amox.id, medication.id)
@@ -137,7 +147,9 @@ class MedicationFormViewModelTest {
         val vm = form(FormMode.Edit(iron.id))
         assertEquals(2, vm.step.value)
         assertEquals(TakeWith.WithFood, vm.draft.value.takeWith)
-        vm.edit { it.copy(strength = "325 mg", doses = it.doses.take(1)) }
+        assertEquals("300" to "mg", vm.draft.value.amount to vm.draft.value.unit)
+        assertEquals("the form text is read back as a choice", MedicationForm.Capsule, vm.draft.value.form)
+        vm.edit { it.copy(amount = "325", doses = it.doses.take(1)) }
         assertFalse("step 2 is the first", vm.back())
         vm.save()
         assertEquals("325 mg", repository.savedMedications.single().strength)

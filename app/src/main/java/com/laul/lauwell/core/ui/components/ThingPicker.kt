@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +29,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laul.lauwell.R
@@ -151,7 +154,10 @@ internal fun NewThingForm(kindLabel: String, initialName: String, onAdd: (String
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-/** A one-line field on the panel color, with a 1.5dp `lineSoft` outline and an optional leading icon. */
+/**
+ * A one-line field on the panel color, with a 1.5dp `lineSoft` outline, an optional leading icon and [trailing]
+ * content (a unit, a lock).
+ */
 @Composable
 internal fun PickerTextField(
     value: String,
@@ -159,6 +165,8 @@ internal fun PickerTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
@@ -167,6 +175,7 @@ internal fun PickerTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = if (keyboardType == KeyboardType.Text) KeyboardCapitalization.Sentences else KeyboardCapitalization.None),
         textStyle = type.item.copy(color = colors.ink),
         cursorBrush = SolidColor(colors.ink),
         modifier = modifier.fillMaxWidth(),
@@ -184,6 +193,7 @@ internal fun PickerTextField(
                     if (value.isEmpty()) BasicText(placeholder, style = type.item.copy(color = colors.ink2))
                     field()
                 }
+                trailing?.invoke()
             }
         },
     )

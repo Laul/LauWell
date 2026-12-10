@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,11 +35,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,17 +64,20 @@ import com.laul.lauwell.core.ui.components.Drums
 import com.laul.lauwell.core.ui.components.FieldLabel
 import com.laul.lauwell.core.ui.components.FilledButton
 import com.laul.lauwell.core.ui.components.IconAction
+import com.laul.lauwell.core.ui.components.LauWellBottomSheet
+import com.laul.lauwell.core.ui.components.LauWellIcon
+import com.laul.lauwell.core.ui.components.MedicationForm
 import com.laul.lauwell.core.ui.components.OptionChip
 import com.laul.lauwell.core.ui.components.PickerTextField
 import com.laul.lauwell.core.ui.components.PillColor
 import com.laul.lauwell.core.ui.components.PillGlyph
 import com.laul.lauwell.core.ui.components.PillLook
-import com.laul.lauwell.core.ui.components.PillShape
 import com.laul.lauwell.core.ui.components.PillTile
 import com.laul.lauwell.core.ui.components.PillTileSize
 import com.laul.lauwell.core.ui.components.ScreenColumn
 import com.laul.lauwell.core.ui.components.Section
-import com.laul.lauwell.core.ui.components.SegmentedSelector
+import com.laul.lauwell.core.ui.components.StripDaysBack
+import com.laul.lauwell.core.ui.components.StrokeButton
 import com.laul.lauwell.core.ui.components.ValueRow
 import com.laul.lauwell.core.ui.components.monoSpans
 import com.laul.lauwell.core.ui.theme.LauWellTheme
@@ -76,13 +85,14 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * The add flow (design boards 10 to 12), full screen without the tab bar: 1 what (your own medications for now, or
- * typed in), 2 dose and times, 3 look and dates. Opened for [mode]: a new medication, an edit, a dose change or taking
- * one again. Back goes a step back, then closes ([onClose]); a save calls [onDone].
+ * The add flow (design flow A v3), full screen without the tab bar: 1 find (your own medications for now, or typed
+ * in), 2 one form. Opened for [mode]: a new medication from step 1; an edit, a dose change or taking one again on the
+ * form alone. Back goes from the form to step 1, then closes ([onClose]); a save calls [onDone].
  */
 @Composable
 fun MedicationFormScreen(mode: FormMode, onClose: () -> Unit, onDone: () -> Unit) {
@@ -96,7 +106,6 @@ fun MedicationFormScreen(mode: FormMode, onClose: () -> Unit, onDone: () -> Unit
     val step by viewModel.step.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val typing by viewModel.typing.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
     val ready by viewModel.ready.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
@@ -108,16 +117,13 @@ fun MedicationFormScreen(mode: FormMode, onClose: () -> Unit, onDone: () -> Unit
         draft = draft,
         today = viewModel.today(),
         query = query,
-        typing = typing,
         matches = matches,
         error = error,
         onClose = onClose,
         onQuery = viewModel::setQuery,
         onPick = viewModel::pick,
         onType = viewModel::typeIt,
-        onChangeMedication = viewModel::changeMedication,
         onEdit = viewModel::edit,
-        onNext = viewModel::next,
         onSave = {
             when (val result = viewModel.save()) {
                 is AppResult.Error -> error = result.message ?: "Couldn't save"
@@ -134,94 +140,70 @@ private fun FormContent(
     draft: MedicationDraft,
     today: LocalDate,
     query: String,
-    typing: Boolean,
     matches: List<MedicationWithCourses>,
     error: String?,
     onClose: () -> Unit,
     onQuery: (String) -> Unit,
     onPick: (MedicationWithCourses) -> Unit,
     onType: () -> Unit,
-    onChangeMedication: () -> Unit,
     onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
-    onNext: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val title = when (step) {
-        1 -> if (mode == FormMode.New) "Add a medication" else "Medication"
-        2 -> "Dose and times"
-        else -> "Look and confirm"
+    val title = when (mode) {
+        FormMode.New -> "Add a medication"
+        is FormMode.Edit -> "Edit medication"
+        is FormMode.ChangeDose -> "New dose"
+        is FormMode.Again -> "Take it again"
     }
-    val subtitle = when (step) {
-        1 -> "What are you taking?"
-        3 -> "Optional, you can skip all of it"
+    val subtitle = when {
+        step == 1 -> "What are you taking?"
+        mode == FormMode.New && draft.medication == null -> "Typed by hand"
         else -> null
     }
     Column(Modifier.fillMaxSize()) {
         TitleBar(title, onClose, backLabel = "Close", backIcon = R.drawable.ic_close, subtitle = subtitle ?: "") {
-            BasicText(
-                monoSpans("{$step/3}"),
-                style = LauWellTheme.typography.caption.copy(fontSize = 13.sp, color = LauWellTheme.colors.ink2),
-                modifier = Modifier.semantics { contentDescription = "Step $step of 3" },
-            )
-        }
-        ScreenColumn(Modifier.weight(1f)) {
-            when (step) {
-                1 -> StepWhat(draft, query, typing, matches, onQuery, onPick, onType, onEdit)
-                2 -> StepDose(draft, onChangeMedication, onEdit)
-                else -> StepLook(draft, mode, today, onEdit)
+            if (mode == FormMode.New) {
+                BasicText(
+                    monoSpans("{$step/2}"),
+                    style = LauWellTheme.typography.caption.copy(fontSize = 13.sp, color = LauWellTheme.colors.ink2),
+                    modifier = Modifier.semantics { contentDescription = "Step $step of 2" },
+                )
             }
+        }
+        if (step == 1) {
+            ScreenColumn(Modifier.weight(1f)) { StepFind(query, matches, onQuery, onPick, onType) }
+            return@Column
+        }
+        // The card stays pinned over the form, filling in as it is typed.
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = LauWellTheme.spacing.xs, bottom = 4.dp)) { TopCard(draft) }
+        ScreenColumn(Modifier.weight(1f)) {
+            FormFields(draft, mode, today, onEdit)
             error?.let { BasicText(it, style = LauWellTheme.typography.body.copy(fontSize = 14.sp, color = LauWellTheme.colors.danger)) }
         }
-        val (label, enabled, action) = when (step) {
-            1 -> Triple("Next", typing && draft.hasMedication, onNext)
-            2 -> Triple("Next", draft.hasSchedule, onNext)
-            else -> Triple(
-                when (mode) {
-                    FormMode.New, is FormMode.Again -> "Add medication"
-                    is FormMode.Edit -> "Save"
-                    is FormMode.ChangeDose -> "Start the new dose"
-                },
-                draft.hasMedication && draft.hasSchedule,
-                onSave,
-            )
-        }
-        if (step > 1 || typing) {
-            val colors = LauWellTheme.colors
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind { drawLine(colors.lineSoft, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
-                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp),
-            ) {
-                FilledButton(label, onClick = action, enabled = enabled)
-            }
-        }
+        BottomBar(
+            label = when (mode) {
+                FormMode.New, is FormMode.Again -> "Add medication"
+                is FormMode.Edit -> "Save"
+                is FormMode.ChangeDose -> "Start the new dose"
+            },
+            stillNeeded = draft.stillNeeded,
+            onClick = onSave,
+        )
     }
 }
 
-/** Step 1 (board 10): search your medications, or type one in: name, strength, form. */
+/** Step 1: search your medications, or add one as typed. */
 @Composable
-private fun StepWhat(
-    draft: MedicationDraft,
+private fun StepFind(
     query: String,
-    typing: Boolean,
     matches: List<MedicationWithCourses>,
     onQuery: (String) -> Unit,
     onPick: (MedicationWithCourses) -> Unit,
     onType: () -> Unit,
-    onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
 ) {
-    if (typing) {
-        Column(verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.md)) {
-            Field("Name", draft.name, "Pantoprazole") { v -> onEdit { it.copy(name = v) } }
-            Field("Strength", draft.strength, "40 mg") { v -> onEdit { it.copy(strength = v) } }
-            Field("Form", draft.form, "Tablet") { v -> onEdit { it.copy(form = v) } }
-        }
-        return
-    }
     PickerTextField(query, onQuery, placeholder = "Search by name", icon = R.drawable.ic_search)
     if (matches.isNotEmpty()) {
-        Section("Your medications", trailing = { CountLabel(matches.size, "match") }) {
+        Section("Your medications") {
             matches.forEachIndexed { i, entry ->
                 val last = entry.courses.maxByOrNull { it.start }
                 val line = listOfNotNull(entry.medication.form, last?.lastDay?.let { "ended ${dayText(it, LocalDate.now())}" }).joinToString(" · ")
@@ -238,60 +220,298 @@ private fun StepWhat(
     Note("Searching Health Canada's drug list comes later; for now, type the name in.")
 }
 
+/** The pinned card (flow A v3): the icon, name and strength, the form, then the schedule so far. */
 @Composable
-private fun CountLabel(count: Int, noun: String) {
-    BasicText(
-        monoSpans("{$count} $noun" + if (count == 1) "" else "es"),
-        style = LauWellTheme.typography.body.copy(fontSize = 14.sp, color = LauWellTheme.colors.ink2),
-    )
-}
-
-@Composable
-private fun Field(label: String, value: String, placeholder: String, onChange: (String) -> Unit) {
-    Column {
-        FieldLabel(label)
-        PickerTextField(value, onChange, placeholder = placeholder)
+private fun TopCard(draft: MedicationDraft) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    val treatments = colors.forCategory(Category.Treatments)
+    val shape = RoundedCornerShape(12.dp)
+    val edge = treatments.fg.copy(alpha = 0.28f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(treatments.fg.copy(alpha = 0.07f))
+            .border(1.dp, edge, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillTile(draft.look, size = PillTileSize.Card, tinted = true)
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BasicText(
+                        draft.name.trim().ifEmpty { "Name" },
+                        style = type.body.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = if (draft.name.isBlank()) colors.dose.pending else colors.ink),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    )
+                    BasicText(
+                        draft.strength.ifEmpty { "strength" },
+                        style = type.metricSmall.copy(fontSize = 14.sp, color = if (draft.strength.isEmpty()) colors.dose.pending else colors.ink),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
+                BasicText(
+                    draft.form?.label ?: "form",
+                    style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (draft.form == null) colors.dose.pending else colors.ink2),
+                )
+            }
+        }
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .drawBehind {
+                    drawLine(edge, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+                }
+                .padding(top = 6.dp),
+        ) {
+            ScheduleSummary(draft)
+        }
     }
 }
 
-/** Step 2 (board 11): how often, the times and amounts (or the most a day, as needed), and how to take it. */
-@OptIn(ExperimentalLayoutApi::class)
+/** "☀ 8:00 AM · ☾ 8:00 PM · every day", "Mon 8:00 AM · Thu 8:00 PM", "As needed · no fixed times". */
 @Composable
-private fun StepDose(draft: MedicationDraft, onChangeMedication: () -> Unit, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
+private fun ScheduleSummary(draft: MedicationDraft) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm)) {
-        PillTile(draft.look())
-        Column {
-            NameAndStrength(draft.name, draft.strength, size = 17)
-            Row {
-                draft.form.takeIf { it.isNotBlank() }?.let {
-                    BasicText("$it · ", style = type.caption.copy(fontSize = 13.sp, color = colors.ink2))
+    val text = colors.forCategory(Category.Treatments).fg
+    val style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = colors.dose.onTimeText)
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        @Composable
+        fun time(dose: ScheduledDose) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                LauWellIcon(timeOfDayIcon(dose.time), contentDescription = null, tint = text, size = 15.dp)
+                BasicText(clockTime(dose.time), style = style.copy(fontFamily = type.metricSmall.fontFamily))
+            }
+        }
+        @Composable
+        fun dot() = BasicText("·", style = style.copy(color = colors.dose.pending))
+        @Composable
+        fun words(s: String) = BasicText(s, style = style)
+        when (draft.repeat) {
+            Repeat.AsNeeded -> words("As needed · no fixed times")
+            Repeat.OnEach -> if (draft.days.isEmpty()) {
+                words("Choose the days")
+            } else {
+                draft.days.sorted().forEachIndexed { i, day ->
+                    if (i > 0) dot()
+                    words(day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH))
+                    draft.dosesFor(day).forEach { time(it) }
                 }
-                BasicText(
-                    "Change",
-                    style = type.caption.copy(fontSize = 13.sp, color = colors.ink2, textDecoration = TextDecoration.Underline),
-                    modifier = Modifier.clickable(onClickLabel = "Change the medication", role = Role.Button, onClick = onChangeMedication),
+            }
+            else -> {
+                draft.everyDayDoses.forEach { time(it); dot() }
+                words(
+                    if (draft.repeat == Repeat.Daily) "every day"
+                    else "every ${draft.everyDays} days from ${draft.start.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}",
                 )
             }
         }
     }
+}
+
+/** The form under the card: what it is, how often and when, then More options. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FormFields(draft: MedicationDraft, mode: FormMode, today: LocalDate, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var unitOpen by rememberSaveable { mutableStateOf(false) }
+    var timeOf by remember { mutableStateOf<ScheduledDose?>(null) }
+    Column {
+        FieldLabel("Name")
+        PickerTextField(draft.name, { v -> onEdit { it.copy(name = v) } }, placeholder = "Calcium")
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Strength")
+            PickerTextField(
+                draft.amount,
+                { v -> onEdit { it.copy(amount = v) } },
+                placeholder = "Amount",
+                keyboardType = KeyboardType.Decimal,
+                trailing = { UnitButton(draft.unit) { unitOpen = true } },
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Form")
+            FormButton(draft.form, draft.color) { picking = true }
+        }
+    }
+    Column {
+        FieldLabel("Color")
+        ColorRow(draft.color) { color -> onEdit { it.copy(color = color) } }
+    }
     Column {
         FieldLabel("Repeats")
-        SegmentedSelector(Repeat.entries.map { it.label }, Repeat.entries.indexOf(draft.repeat), { i -> onEdit { it.copy(repeat = Repeat.entries[i]) } })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Repeat.entries.forEach { r -> OptionChip(r.label, selected = draft.repeat == r, onClick = { onEdit { it.withRepeat(r) } }, pill = true) }
+        }
     }
     when (draft.repeat) {
-        Repeat.Days -> Column {
-            FieldLabel("On")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DayOfWeek.entries.forEach { day ->
-                    OptionChip(day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), selected = day in draft.days, onClick = {
-                        onEdit { it.copy(days = if (day in it.days) it.days - day else it.days + day) }
-                    })
+        Repeat.Daily -> Times(draft, null, onOpen = { timeOf = it }, onEdit = onEdit)
+        Repeat.OnEach -> OnEach(draft, onOpen = { timeOf = it }, onEdit = onEdit)
+        Repeat.EveryFew -> EveryFew(draft, today, mode, onOpen = { timeOf = it }, onEdit = onEdit)
+        Repeat.AsNeeded -> Note("No times to set. You log each dose from Today when you take it.")
+    }
+    MoreOptions(draft, mode, today, onEdit)
+
+    FormSheet(picking, draft.form, draft.color, onDismiss = { picking = false }) { form ->
+        picking = false
+        onEdit { it.copy(form = form) }
+    }
+    UnitSheet(unitOpen, draft.unit, onDismiss = { unitOpen = false }) { unit ->
+        unitOpen = false
+        onEdit { it.copy(unit = unit) }
+    }
+    TimeSheet(timeOf, onDismiss = { timeOf = null }) { old, time ->
+        timeOf = null
+        onEdit { it.replace(old, old.copy(time = time)) }
+    }
+}
+
+/** The strength's unit, at the end of its field: "mg ⌄". */
+@Composable
+private fun UnitButton(unit: String, onClick: () -> Unit) {
+    val colors = LauWellTheme.colors
+    Row(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clickable(onClickLabel = "Change the unit", role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(unit.ifEmpty { "unit" }, style = LauWellTheme.typography.metricSmall.copy(fontSize = 14.sp, color = colors.ink2))
+        LauWellIcon(R.drawable.ic_expand_more, contentDescription = null, tint = colors.ink2, size = 18.dp)
+    }
+}
+
+/** The Form field: the chosen form's icon and name, or "Choose", and a chevron; opens the picker. */
+@Composable
+private fun FormButton(form: MedicationForm?, color: PillColor?, onClick: () -> Unit) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    val shape = LauWellTheme.shapes.control
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .border(LauWellTheme.strokes.control, colors.lineSoft, shape)
+            .clickable(onClickLabel = "Choose the form", role = Role.Button, onClick = onClick)
+            .padding(horizontal = LauWellTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (form != null) PillGlyph(PillLook(form, color ?: PillColor.White), Modifier.size(22.dp))
+        BasicText(form?.label ?: "Choose", style = type.item.copy(color = if (form == null) colors.ink2 else colors.ink), modifier = Modifier.weight(1f), maxLines = 1)
+        LauWellIcon(R.drawable.ic_chevron_right, contentDescription = null, tint = colors.ink2, size = 18.dp)
+    }
+}
+
+/** The nine swatches; the chosen one ringed in ink. Tapping it again clears it. */
+@Composable
+private fun ColorRow(selected: PillColor?, onSelect: (PillColor?) -> Unit) {
+    val colors = LauWellTheme.colors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        PillColor.entries.forEach { color ->
+            val on = selected == color
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(color.color)
+                    .border(if (on) 3.dp else LauWellTheme.strokes.control, if (on) colors.ink else colors.lineSoft, CircleShape)
+                    .selectable(on, role = Role.RadioButton) { onSelect(if (on) null else color) }
+                    .semantics { contentDescription = "Color ${color.name.lowercase()}" },
+            )
+        }
+    }
+}
+
+/** "Times and amount" for every day ([day] null) or for one day of "On each…". */
+@Composable
+private fun Times(
+    draft: MedicationDraft,
+    day: DayOfWeek?,
+    onOpen: (ScheduledDose) -> Unit,
+    onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
+    label: Boolean = true,
+) {
+    val doses = if (day == null) draft.everyDayDoses else draft.dosesFor(day)
+    Column {
+        if (label) FieldLabel("Times and amount")
+        doses.forEach { dose ->
+            DoseLine(
+                dose = dose,
+                unit = draft.form?.let(::doseUnitFor),
+                onOpen = { onOpen(dose) },
+                onChange = { changed -> onEdit { it.replace(dose, changed) } },
+                onRemove = if (doses.size > 1) ({ onEdit { it.remove(dose) } }) else null,
+            )
+        }
+        AddTime { onEdit { it.addTime(day) } }
+    }
+}
+
+@Composable
+private fun AddTime(onClick: () -> Unit) {
+    BasicText(
+        "+ Add a time",
+        style = LauWellTheme.typography.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = LauWellTheme.colors.ink),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 14.dp),
+    )
+}
+
+/** "On each…" (board 7): the weekday chips, then each chosen day with its own takes and "Copy to all days". */
+@Composable
+private fun OnEach(draft: MedicationDraft, onOpen: (ScheduledDose) -> Unit, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
+    Column {
+        FieldLabel("Days")
+        WeekdayChips(selected = draft.days) { day -> onEdit { it.toggleDay(day) } }
+    }
+    draft.days.sorted().forEach { day ->
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FieldLabel(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH), Modifier.weight(1f))
+                if (draft.days.size > 1) {
+                    BasicText(
+                        "Copy to all days",
+                        style = LauWellTheme.typography.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = LauWellTheme.colors.dose.onTimeText),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(onClickLabel = "Copy ${day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}'s times to all days", role = Role.Button) {
+                                onEdit { it.copyToAllDays(day) }
+                            }
+                            .padding(vertical = 12.dp),
+                    )
                 }
             }
+            Times(draft, day, onOpen, onEdit, label = false)
         }
-        Repeat.Every -> Row(verticalAlignment = Alignment.CenterVertically) {
+    }
+}
+
+/** "Every few days" (board 8): days between takes, the first take's weekday and the next three dates, then the times. */
+@Composable
+private fun EveryFew(
+    draft: MedicationDraft,
+    today: LocalDate,
+    mode: FormMode,
+    onOpen: (ScheduledDose) -> Unit,
+    onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
+) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    Column {
+        FieldLabel("Days between takes")
+        Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(monoSpans("Every {${draft.everyDays}} days"), style = type.body.copy(color = colors.ink), modifier = Modifier.weight(1f))
             CountStepper(
                 draft.everyDays.toString(),
@@ -302,101 +522,96 @@ private fun StepDose(draft: MedicationDraft, onChangeMedication: () -> Unit, onE
                 canIncrease = draft.everyDays < 30,
             )
         }
-        else -> Unit
     }
-    if (draft.repeat == Repeat.AsNeeded) {
+    // An edit keeps the course's first day: the weekday is shown, not changed.
+    if (mode == FormMode.New || mode is FormMode.Again) {
         Column {
-            FieldLabel("Most a day")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val most = draft.maxPerDay
-                BasicText(
-                    monoSpans(most?.let { "Up to {$it} a day" } ?: "No limit set"),
-                    style = type.body.copy(color = colors.ink),
-                    modifier = Modifier.weight(1f),
-                )
-                CountStepper(
-                    most?.toString() ?: "–",
-                    onDecrease = { onEdit { it.copy(maxPerDay = it.maxPerDay?.let { n -> if (n <= 1) null else n - 1 }) } },
-                    onIncrease = { onEdit { it.copy(maxPerDay = (it.maxPerDay ?: 0) + 1) } },
-                    description = "most a day",
-                    canDecrease = most != null,
-                    canIncrease = (most ?: 0) < 24,
-                )
-            }
-        }
-    } else {
-        Column {
-            FieldLabel("Times and amount")
-            var open by rememberSaveable { mutableStateOf<Int?>(null) }
-            draft.doses.forEachIndexed { index, dose ->
-                DoseLine(
-                    dose = dose,
-                    unit = unitFor(draft.form),
-                    drumsOpen = open == index,
-                    onOpen = { open = if (open == index) null else index },
-                    onClose = { open = null },
-                    onChange = { changed -> onEdit { it.copy(doses = it.doses.toMutableList().also { list -> list[index] = changed }) } },
-                    onRemove = if (draft.doses.size > 1) ({ open = null; onEdit { it.copy(doses = it.doses.filterIndexed { i, _ -> i != index }) } }) else null,
-                )
-            }
+            FieldLabel("First take on")
+            WeekdayChips(selected = setOf(draft.start.dayOfWeek)) { day -> onEdit { it.firstOn(day, today) } }
+            val next = (0..2).map { draft.start.plusDays(it.toLong() * draft.everyDays) }
             BasicText(
-                "+ Add a time",
-                style = type.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.ink),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { onEdit { it.copy(doses = it.doses + ScheduledDose(it.nextTime(), it.doses.lastOrNull()?.amount ?: 1.0)) } }
-                    .padding(vertical = 14.dp),
+                monoSpans("Next: " + next.joinToString(" · ") { "{${it.format(NextDay)}}" }),
+                style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
+                modifier = Modifier.padding(top = LauWellTheme.spacing.xs),
             )
         }
     }
-    Column {
-        FieldLabel("Take it")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs), verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
-            TakeWith.entries.forEach { with -> OptionChip(with.label, selected = draft.takeWith == with, onClick = { onEdit { it.copy(takeWith = with) } }) }
+    Times(draft, null, onOpen, onEdit)
+}
+
+private val NextDay = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
+
+/** Mo to Su as 40dp toggles, ink when on. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekdayChips(selected: Set<DayOfWeek>, onToggle: (DayOfWeek) -> Unit) {
+    val colors = LauWellTheme.colors
+    val shape = LauWellTheme.shapes.control
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        DayOfWeek.entries.forEach { day ->
+            val on = day in selected
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(shape)
+                    .background(if (on) colors.ink else colors.surface)
+                    .border(LauWellTheme.strokes.control, if (on) colors.ink else colors.lineSoft, shape)
+                    .selectable(on, role = Role.Checkbox) { onToggle(day) }
+                    .semantics { contentDescription = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH) },
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).take(2),
+                    style = LauWellTheme.typography.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) colors.surface else colors.ink),
+                )
+            }
         }
     }
 }
 
-/** One take (board 11): its time (tap to turn the drums), its amount, and × to remove it. */
+/** One take: its time-of-day icon, its time (opens the time sheet), its amount, and × to remove it. */
 @Composable
 private fun DoseLine(
     dose: ScheduledDose,
     unit: String?,
-    drumsOpen: Boolean,
     onOpen: () -> Unit,
-    onClose: () -> Unit,
     onChange: (ScheduledDose) -> Unit,
     onRemove: (() -> Unit)?,
 ) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
+    val treatments = colors.forCategory(Category.Treatments)
     val amount = dose.amount ?: 1.0
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 56.dp)
             .drawBehind { drawLine(colors.lineSoft, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx()) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.width(132.dp).height(44.dp), contentAlignment = Alignment.CenterStart) {
-            if (drumsOpen) {
-                Drums(dose.time, { onChange(dose.copy(time = it)) }, onClose, Category.Treatments)
-            } else {
-                val shape = LauWellTheme.shapes.control
-                Box(
-                    Modifier
-                        .height(40.dp)
-                        .clip(shape)
-                        .background(colors.surface)
-                        .border(LauWellTheme.strokes.control, colors.ink, shape)
-                        .clickable(onClickLabel = "Change the time", role = Role.Button, onClick = onOpen)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(clockTime(dose.time), style = type.metric.copy(fontSize = 18.sp, lineHeight = 24.sp, color = colors.ink))
-                }
-            }
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(treatments.fg.copy(alpha = 0.07f))
+                .border(1.dp, treatments.fg.copy(alpha = 0.28f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            LauWellIcon(timeOfDayIcon(dose.time), contentDescription = null, tint = treatments.fg, size = 22.dp)
+        }
+        val shape = LauWellTheme.shapes.control
+        Box(
+            Modifier
+                .height(40.dp)
+                .clip(shape)
+                .background(colors.surface)
+                .border(LauWellTheme.strokes.control, colors.ink, shape)
+                .clickable(onClickLabel = "Change the time", role = Role.Button, onClick = onOpen)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(clockTime(dose.time), style = type.metric.copy(fontSize = 18.sp, lineHeight = 24.sp, color = colors.ink))
         }
         Spacer(Modifier.weight(1f))
         CountStepper(
@@ -411,84 +626,58 @@ private fun DoseLine(
     }
 }
 
-/** Step 3 (board 12): the pill's shape and colour, when it starts and ends, and why you take it. */
+/** "More options": how to take it, when it starts and ends, notes; folded to one row until opened. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StepLook(draft: MedicationDraft, mode: FormMode, today: LocalDate, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
+private fun MoreOptions(draft: MedicationDraft, mode: FormMode, today: LocalDate, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        PillTile(draft.look(), size = PillTileSize.Hero)
-        Column {
-            NameAndStrength(draft.name, draft.strength, size = 20)
-            val summary = listOfNotNull(
-                draft.toCourse(com.laul.lauwell.core.record.RecordId("draft"), com.laul.lauwell.core.thing.ThingId("draft")).let(::scheduleLine),
-                draft.takeWith.takeIf { it != TakeWith.AnyTime }?.label?.lowercase(),
-            ).joinToString(" · ")
-            BasicText(monoSpans(summary), style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2))
+    var open by rememberSaveable { mutableStateOf(false) }
+    var row by rememberSaveable { mutableStateOf<String?>(null) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClickLabel = if (open) "Hide more options" else "Show more options", role = Role.Button) { open = !open },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText("More options", style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.ink))
+            BasicText("Take it with food · starts · ends · notes", style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2))
+        }
+        LauWellIcon(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more, contentDescription = null, tint = colors.ink2, size = 20.dp)
+    }
+    if (!open) return
+    Column {
+        FieldLabel("Take it")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs), verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
+            TakeWith.entries.forEach { with -> OptionChip(with.label, selected = draft.takeWith == with, onClick = { onEdit { it.copy(takeWith = with) } }) }
         }
     }
     Column {
-        FieldLabel("What does it look like?")
-        Row(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
-            PillShape.entries.forEach { shape ->
-                val selected = draft.shape == shape
-                val tile = RoundedCornerShape(12.dp)
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(tile)
-                        .background(colors.surface)
-                        .border(if (selected) 2.dp else LauWellTheme.strokes.control, if (selected) colors.ink else colors.lineSoft, tile)
-                        .selectable(selected, role = Role.RadioButton) { onEdit { it.copy(shape = if (it.shape == shape) null else shape) } }
-                        .semantics { contentDescription = "Shape ${shape.name.lowercase()}" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PillGlyph(PillLook(shape, draft.color ?: PillColor.White), Modifier.size(32.dp))
-                }
-            }
-        }
-        Row(Modifier.padding(top = LauWellTheme.spacing.sm), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillColor.entries.forEach { color ->
-                val selected = draft.color == color
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(color.color)
-                        .border(if (selected) 3.dp else LauWellTheme.strokes.control, if (selected) colors.ink else colors.dose.pending, CircleShape)
-                        .selectable(selected, role = Role.RadioButton) {
-                            onEdit { it.copy(color = if (it.color == color) null else color, shape = it.shape ?: PillShape.Tablet) }
-                        }
-                        .semantics { contentDescription = "Colour ${color.name.lowercase()}" },
-                )
-            }
-        }
-    }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    Column {
-        // A dose change starts the day after the old one ends: not changed here.
+        // A dose change starts the day after the old one ends; "Every few days" sets it with its first weekday.
         val startFixed = mode is FormMode.ChangeDose
         ValueRow(
             "Starts",
             monoSpans(relativeDayText(draft.start, today)),
-            onClick = if (startFixed) null else ({ open = if (open == "start") null else "start" }),
+            onClick = if (startFixed) null else ({ row = if (row == "start") null else "start" }),
         )
-        if (open == "start" && !startFixed) {
+        if (row == "start" && !startFixed) {
             DayStrip(
-                day = draft.start,
+                day = minOf(draft.start, today),
                 onDayChange = { day -> onEdit { it.copy(start = day) } },
                 category = Category.Treatments,
                 today = today,
-                firstDay = today.minusDays(com.laul.lauwell.core.ui.components.StripDaysBack),
+                firstDay = today.minusDays(StripDaysBack),
                 modifier = Modifier.padding(vertical = LauWellTheme.spacing.xs),
             )
         }
         ValueRow(
             "Ends",
             monoSpans(draft.lastDay?.let { "After {${draft.forDays}} days · ${dayText(it, today)}" } ?: "Never"),
-            onClick = { open = if (open == "end") null else "end" },
+            onClick = { row = if (row == "end") null else "end" },
         )
-        if (open == "end") {
+        if (row == "end") {
             Row(Modifier.padding(vertical = LauWellTheme.spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 OptionChip("Never", selected = draft.forDays == null, onClick = { onEdit { it.copy(forDays = null) } })
                 Spacer(Modifier.weight(1f))
@@ -502,54 +691,170 @@ private fun StepLook(draft: MedicationDraft, mode: FormMode, today: LocalDate, o
                 )
             }
         }
-        ValueRow(
-            "Why you take it",
-            monoSpans(draft.indication.trim().ifEmpty { "Not set" }),
-            last = open != "why",
-            onClick = { open = if (open == "why") null else "why" },
-        )
-        if (open == "why") {
-            PickerTextField(draft.indication, { v -> onEdit { it.copy(indication = v) } }, placeholder = "Reflux, iron levels…")
+    }
+    Column {
+        FieldLabel("Notes")
+        PickerTextField(draft.note, { v -> onEdit { it.copy(note = v) } }, placeholder = "Anything to remember")
+    }
+}
+
+/** "Add medication" (or Save), disabled with "Still needed: …" above it until the form is complete. */
+@Composable
+private fun BottomBar(label: String, stillNeeded: List<String>, onClick: () -> Unit) {
+    val colors = LauWellTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind { drawLine(colors.lineSoft, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (stillNeeded.isNotEmpty()) {
+            BasicText(
+                buildAnnotatedString {
+                    append("Still needed: ")
+                    withStyle(SpanStyle(color = colors.ink)) { append(stillNeeded.joinToString(", ")) }
+                },
+                style = LauWellTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2, textAlign = TextAlign.Center),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        FilledButton(label, onClick = onClick, enabled = stillNeeded.isEmpty())
+    }
+}
+
+/** The Form picker (board 4): twelve forms, text and icon, four a row; "Done" closes it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FormSheet(visible: Boolean, selected: MedicationForm?, color: PillColor?, onDismiss: () -> Unit, onPick: (MedicationForm) -> Unit) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    LauWellBottomSheet(visible = visible, onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column {
+                BasicText("Form", style = type.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = colors.ink))
+                BasicText("The shape is also the icon in your lists.", style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2))
+            }
+            MedicationForm.entries.chunked(4).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    line.forEach { form ->
+                        val on = form == selected
+                        val treatments = colors.forCategory(Category.Treatments)
+                        val shape = RoundedCornerShape(12.dp)
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .height(78.dp)
+                                .clip(shape)
+                                .background(if (on) treatments.fg.copy(alpha = 0.07f) else colors.surface)
+                                .border(LauWellTheme.strokes.control, if (on) treatments.fg else colors.lineSoft, shape)
+                                .selectable(on, role = Role.RadioButton) { onPick(form) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        ) {
+                            PillGlyph(PillLook(form, if (on) color ?: PillColor.White else PillColor.White), Modifier.size(34.dp))
+                            BasicText(form.label, style = type.caption.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = colors.ink))
+                        }
+                    }
+                }
+            }
+            FilledButton("Done", onClick = onDismiss)
         }
     }
 }
 
-/** The look chosen so far, or null (the medication icon). */
-private fun MedicationDraft.look(): PillLook? = shape?.let { PillLook(it, color ?: PillColor.White) }
+/** The strength's unit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnitSheet(visible: Boolean, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    LauWellBottomSheet(visible = visible, onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            BasicText("Unit", style = LauWellTheme.typography.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = LauWellTheme.colors.ink))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StrengthUnits.forEach { unit -> OptionChip(unit, selected = unit == selected, onClick = { onPick(unit) }) }
+            }
+        }
+    }
+}
+
+/**
+ * The time of a take (flow A v2, board 7): the drums, quick times, −15 / +15 min, then Done. Times in 12-hour
+ * (decision of 2026-11-29).
+ */
+@Composable
+private fun TimeSheet(dose: ScheduledDose?, onDismiss: () -> Unit, onDone: (ScheduledDose, LocalTime) -> Unit) {
+    LauWellBottomSheet(visible = dose != null, onDismissRequest = onDismiss) {
+        if (dose == null) return@LauWellBottomSheet
+        var time by remember(dose) { mutableStateOf(dose.time) }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            BasicText("Time", style = LauWellTheme.typography.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = LauWellTheme.colors.ink))
+            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                Drums(time, { time = it }, onClose = {}, category = Category.Treatments)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTimes.forEach { quick ->
+                    OptionChip(clockTime(quick), selected = time == quick, onClick = { time = quick }, modifier = Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StrokeButton("−15 min", onClick = { time = time.minusMinutes(15) }, modifier = Modifier.weight(1f).height(44.dp))
+                StrokeButton("+15 min", onClick = { time = time.plusMinutes(15) }, modifier = Modifier.weight(1f).height(44.dp))
+            }
+            FilledButton("Done", onClick = { onDone(dose, time) })
+        }
+    }
+}
+
+private val QuickTimes = listOf(LocalTime.of(8, 0), LocalTime.of(12, 0), LocalTime.of(18, 0), LocalTime.of(22, 0))
 
 // Previews ---------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun FormPreview(step: Int, typing: Boolean = false) {
-    val draft = MedicationDraft(
-        name = "Pantoprazole",
-        strength = "40 mg",
-        form = "Tablet, delayed release",
-        doses = listOf(ScheduledDose(LocalTime.of(8, 0), 1.0), ScheduledDose(LocalTime.of(20, 0), 1.0)),
-        takeWith = TakeWith.WithFood,
-        shape = PillShape.Oval,
-        color = PillColor.Cream,
-        start = Samples.today,
-    )
+private fun FormPreview(step: Int, draft: MedicationDraft) {
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            FormContent(
-                step, FormMode.New, draft, Samples.today, "panto", typing,
-                listOf(Samples.all.last()), null, {}, {}, {}, {}, {}, {}, {}, {},
-            )
+            FormContent(step, FormMode.New, draft, Samples.today, "calc", listOf(Samples.all.last()), null, {}, {}, {}, {}, {}, {})
         }
     }
 }
 
-@Preview(name = "Add 1/3", widthDp = 390, heightDp = 844)
-@Composable
-private fun AddStep1Preview() = FormPreview(1)
+private val typedIncomplete = MedicationDraft(name = "Calcium", start = LocalDate.of(2026, 12, 5))
 
-@Preview(name = "Add 2/3", widthDp = 390, heightDp = 844)
-@Preview(name = "Add 2/3 dark", widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun AddStep2Preview() = FormPreview(2)
+private val typedDaily = typedIncomplete.copy(
+    amount = "500",
+    form = MedicationForm.Capsule,
+    color = PillColor.Blue,
+    doses = listOf(ScheduledDose(LocalTime.of(8, 0), 1.0), ScheduledDose(LocalTime.of(20, 0), 1.0)),
+)
 
-@Preview(name = "Add 3/3", widthDp = 390, heightDp = 844)
+@Preview(name = "Add 1/2", widthDp = 390, heightDp = 844)
 @Composable
-private fun AddStep3Preview() = FormPreview(3)
+private fun FindPreview() = FormPreview(1, typedIncomplete)
+
+@Preview(name = "Add 2/2 incomplete", widthDp = 390, heightDp = 844)
+@Composable
+private fun IncompletePreview() = FormPreview(2, typedIncomplete)
+
+@Preview(name = "Add 2/2 daily", widthDp = 390, heightDp = 1200)
+@Preview(name = "Add 2/2 daily dark", widthDp = 390, heightDp = 1200, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DailyPreview() = FormPreview(2, typedDaily)
+
+@Preview(name = "Add 2/2 on each", widthDp = 390, heightDp = 1300)
+@Composable
+private fun OnEachPreview() = FormPreview(
+    2,
+    typedDaily.withRepeat(Repeat.OnEach).toggleDay(DayOfWeek.MONDAY).toggleDay(DayOfWeek.THURSDAY).let { d ->
+        d.replace(d.dosesFor(DayOfWeek.THURSDAY).first(), ScheduledDose(LocalTime.of(20, 0), 2.0, DayOfWeek.THURSDAY))
+    },
+)
+
+@Preview(name = "Form sheet", widthDp = 390, heightDp = 520)
+@Composable
+private fun FormSheetPreview() {
+    LauWellTheme {
+        Box(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
+            FormSheet(true, MedicationForm.Capsule, PillColor.Blue, {}, {})
+        }
+    }
+}

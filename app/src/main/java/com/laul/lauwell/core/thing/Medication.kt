@@ -10,7 +10,7 @@ import java.time.Instant
  * A medication or a supplement, typed by hand or filled from Health Canada's Drug Product Database ([source]).
  * [name] is the drug ("Pantoprazole"), [strength] its amount as written ("40 mg", "875 mg / 125 mg"): a drug with
  * several active ingredients is not split. The look ([pillShape], [pillColor]) is how the user described the pill,
- * keys of `core.ui.components.PillShape` / `PillColor`; both null draws the medication icon.
+ * keys of `core.ui.components.MedicationForm` / `PillColor`; both null draws the medication icon.
  *
  * @param referenceCode the DIN (Health Canada's drug identification number), when known.
  * @param atcCode the WHO ATC code (A02BC02); the drug class is derived from it, never stored.

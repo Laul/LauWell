@@ -65,13 +65,15 @@ const THINGS = {
 const TIMES = new Set(['created_at', 'edited_at', 'not_used_since', 'deleted_at', 'looked_up_at']);
 
 // The detail tables of acts: the metric whose records they detail, and their columns (record_id aside) as on the wire,
-// with their check. The database checks the rest (allowed keys, links). doses: [{ time: "08:00", amount? }];
+// with their check. The database checks the rest (allowed keys, links). doses: [{ time: "08:00", amount?, day? }] (day: ISO weekday 1-7);
 // scheduled_for: a local date and time to the minute, "2026-12-06T08:00", sent and read as text.
 const isNumber = Number.isFinite;
 const isClock = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const isLocalMinute = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isWeekday = (v) => Number.isInteger(v) && v >= 1 && v <= 7;
 const isDoses = (v) => Array.isArray(v)
-  && v.every((d) => d !== null && typeof d === 'object' && isClock(d.time) && isOptional(isNumber)(d.amount));
+  && v.every((d) => d !== null && typeof d === 'object' && isClock(d.time) && isOptional(isNumber)(d.amount)
+    && isOptional(isWeekday)(d.day));
 const DETAILS = {
   medication_course: {
     metric: 'medication_course',

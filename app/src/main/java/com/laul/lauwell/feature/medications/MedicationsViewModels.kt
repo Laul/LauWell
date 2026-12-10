@@ -100,7 +100,7 @@ class MedicationDetailViewModel(
     }
 }
 
-/** What the add flow was opened for (design boards 10 to 12). */
+/** What the add flow was opened for (design flow A v3). */
 sealed interface FormMode {
     /** "Add a medication": from step 1. */
     data object New : FormMode
@@ -116,9 +116,9 @@ sealed interface FormMode {
 }
 
 /**
- * The add flow (design boards 10 to 12): step 1 finds the medication (your own list for now; Health Canada comes with
- * the lookup task) or takes it as typed, step 2 the dose and times, step 3 the look and the dates. Also edits a
- * medication, changes a dose and starts an ended one again ([FormMode]).
+ * The add flow (design flow A v3): step 1 finds the medication (your own list for now; Health Canada comes with the
+ * lookup task) or takes it as typed, step 2 is one form for the rest. Also edits a medication, changes a dose and
+ * starts an ended one again ([FormMode]), on step 2 alone.
  */
 class MedicationFormViewModel(
     private val repository: MedicationRepository,
@@ -134,11 +134,9 @@ class MedicationFormViewModel(
     private val _draft = MutableStateFlow(MedicationDraft(start = today()))
     val draft: StateFlow<MedicationDraft> = _draft.asStateFlow()
 
-    /** Step 1: the search, and whether the "as typed" fields are open. */
+    /** Step 1: the search. */
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
-    private val _typing = MutableStateFlow(false)
-    val typing: StateFlow<Boolean> = _typing.asStateFlow()
 
     private val catalogue = MutableStateFlow<List<MedicationWithCourses>>(emptyList())
 
@@ -185,33 +183,19 @@ class MedicationFormViewModel(
 
     fun setQuery(query: String) = _query.update { query }
 
-    /** Step 1: one of your medications, taken again; on to the dose. */
+    /** Step 1: one of your medications, taken again; on to the form. */
     fun pick(entry: MedicationWithCourses) {
         _draft.value = MedicationDraft.from(entry.medication, entry.courses.firstOrNull(), today(), keepEnd = false)
         _step.value = 2
     }
 
-    /** Step 1: "Add “…” as typed": the name, strength and form fields, the name prefilled. */
+    /** Step 1: "Add “…” as typed": on to the form, the name prefilled. */
     fun typeIt() {
-        _draft.update { if (it.medication == null) it.copy(name = _query.value.trim()) else it }
-        _typing.value = true
-    }
-
-    /** Step 2's "Change": back to step 1 with the fields open, to correct the name, strength or form. */
-    fun changeMedication() {
-        _typing.value = true
-        _step.value = 1
+        _draft.value = MedicationDraft(name = _query.value.trim(), start = today())
+        _step.value = 2
     }
 
     fun edit(change: (MedicationDraft) -> MedicationDraft) = _draft.update(change)
-
-    fun next() {
-        val draft = _draft.value
-        when (_step.value) {
-            1 -> if (draft.hasMedication) _step.value = 2
-            2 -> if (draft.hasSchedule) _step.value = 3
-        }
-    }
 
     /** Back a step; false on the first one (the screen closes). */
     fun back(): Boolean {
@@ -224,7 +208,7 @@ class MedicationFormViewModel(
     /** "Add medication" / "Save": writes what the form was opened for. */
     fun save(): AppResult<Unit> {
         val draft = _draft.value
-        if (!draft.hasMedication || !draft.hasSchedule) return AppResult.Error(IllegalStateException("Incomplete"), "Add a name and a time")
+        if (!draft.isComplete) return AppResult.Error(IllegalStateException("Incomplete"), "Still needed: ${draft.stillNeeded.joinToString(", ")}")
         val now = clock.instant()
         val medication = draft.toMedication(draft.medication?.id ?: repository.newMedicationId(), now)
         return when (mode) {
@@ -245,8 +229,6 @@ class MedicationFormViewModel(
         }
     }
 
-    /** Whether the form holds something the user would lose by closing it. */
-    val hasChanges: Boolean get() = _step.value > 1 || _query.value.isNotBlank() || _typing.value
 
     internal companion object {
         /** The longest "For N days" offered: a year. */

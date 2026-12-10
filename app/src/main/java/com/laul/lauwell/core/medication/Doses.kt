@@ -145,7 +145,7 @@ fun planDays(
                     val takes = asNeededTakes[course.id].orEmpty().filter { it.time.toLocalDate() == day }.sortedBy { it.time }
                     asNeeded += AsNeededDay(entry.medication, course, takes)
                 } else if (course.schedule.isDue(day, course.start)) {
-                    course.schedule.doses.forEach { dose ->
+                    course.schedule.dosesOn(day).forEach { dose ->
                         val at = day.atTime(dose.time)
                         slots += DoseSlot(entry.medication, course, at, dose.amount, bySlot[course.id to at])
                     }

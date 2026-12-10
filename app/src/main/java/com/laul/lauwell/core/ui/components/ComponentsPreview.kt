@@ -1,7 +1,6 @@
 package com.laul.lauwell.core.ui.components
 
 import android.content.res.Configuration
-import com.laul.lauwell.core.medication.DoseState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +27,7 @@ import com.laul.lauwell.R
 import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.catalog.MiniChartKind
 import com.laul.lauwell.core.entry.PreviousValue
+import com.laul.lauwell.core.medication.DoseState
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 
 // Design reference: the Today, Tracker, quick-log and Steps screens of the locked design (13b).
@@ -212,11 +212,11 @@ private fun MedicationPreview() {
             }
             DoseMenu(scheduled = evening, now = evening.plusMinutes(95), onChoice = {})
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                PillShape.entries.forEachIndexed { i, shape ->
-                    PillTile(PillLook(shape, listOf(PillColor.Cream, PillColor.White, PillColor.Red, PillColor.Yellow)[i]))
+                MedicationForm.entries.take(4).forEachIndexed { i, form ->
+                    PillTile(PillLook(form, listOf(PillColor.Tan, PillColor.White, PillColor.Red, PillColor.Yellow)[i]))
                 }
                 PillTile(null)
-                PillTile(PillLook(PillShape.Tablet, PillColor.Cream), size = PillTileSize.Hero)
+                PillTile(PillLook(MedicationForm.Tablet, PillColor.Tan), size = PillTileSize.Hero)
                 DoseState.entries.forEach { DoseDot(it) }
             }
             Section("Saturday 5 December") {

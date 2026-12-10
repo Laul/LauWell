@@ -372,9 +372,20 @@ test('a detail row is refused when malformed, of another metric, or against the 
     course(panto.id, { repeat: 'hourly' }),
     course(panto.id, { repeat: 'days', days_of_week: null }),
     course(panto.id, { take_with: 'with_wine' }),
+    course(panto.id, { repeat: 'days', days_of_week: '1,4', doses: [{ time: '08:00', day: 8 }] }),
   );
   assert.deepEqual(result.accepted, []);
-  assert.deepEqual(result.rejected.map((r) => r.reason), Array(8).fill('invalid'));
+  assert.deepEqual(result.rejected.map((r) => r.reason), Array(9).fill('invalid'));
+});
+
+test('"On each…" takes carry their weekday and come back with it', async () => {
+  const panto = medicationThing();
+  await pushThings('alice', panto);
+  const doses = [{ time: '08:00', amount: 1, day: 1 }, { time: '20:00', amount: 2, day: 4 }];
+  const onDays = course(panto.id, { repeat: 'days', days_of_week: '1,4', doses });
+  assert.deepEqual((await pushAs('alice', onDays)).rejected, []);
+  const back = (await pullAs('alice')).records.find((r) => r.id === onDays.id);
+  assert.deepEqual(back.detail.doses, doses);
 });
 
 test('a dose waits for its course and its medication; neither can be someone else\'s', async () => {
