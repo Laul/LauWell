@@ -183,6 +183,24 @@ abstract class MedicationDao {
     @Query("SELECT recorded_at FROM record WHERE id = :id")
     abstract suspend fun recordedAt(id: String): Long?
 
+    /** The ids of every dose recorded for [medicationId], deleted ones left out. */
+    @Query(
+        "SELECT record.id FROM record JOIN dose_taken ON dose_taken.record_id = record.id " +
+            "WHERE record.deleted_at IS NULL AND dose_taken.medication_id = :medicationId",
+    )
+    abstract suspend fun doseIdsOf(medicationId: String): List<String>
+
+    /** Marks the medication deleted at [at] (epoch ms), keeping the row so the deletion syncs. */
+    @Transaction
+    open suspend fun markDeleted(id: String, at: Long) {
+        setDeleted(id, at)
+        addToOutbox(id, ThingKind.Medication.table)
+        bumpOutbox(id)
+    }
+
+    @Query("UPDATE medication SET deleted_at = :at, edited_at = :at WHERE id = :id")
+    protected abstract suspend fun setDeleted(id: String, at: Long)
+
     /** Creates or replaces it and queues it for the sync, in one transaction. */
     @Transaction
     open suspend fun save(medication: MedicationEntity) {

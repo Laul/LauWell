@@ -171,6 +171,30 @@ class RoomMedicationRepositoryTest {
         assertNull(runBlocking { db.medicationDao().medication("m1") })
     }
 
+    @Test
+    fun `deleting a medication takes its courses and doses with it, all queued so the deletion syncs`() {
+        val today = LocalDate.of(2026, 12, 6)
+        repository.start(iron, course("c1", iron, LocalDate.of(2026, 11, 1)).copy(lastDay = LocalDate.of(2026, 11, 30)))
+        repository.start(iron, course("c2", iron, LocalDate.of(2026, 12, 1)))
+        repository.start(panto, course("c3", panto, LocalDate.of(2026, 12, 1)))
+        awaitWrites()
+        repository.record(dose("d1", "c2", today.atTime(8, 0), DoseOutcome.Taken, today.atTime(8, 0)))
+        repository.record(DoseTaken(RecordId("d2"), RecordId("c3"), panto.id, today.atTime(8, 0), DoseOutcome.Taken, today.atTime(8, 0)))
+        awaitWrites()
+
+        repository.deleteMedication(iron.id)
+        awaitWrites()
+        assertEquals(listOf(panto.id), medications().map { it.medication.id })
+        assertEquals(listOf(RecordId("c3")), day(today).slots.map { it.course.id }.distinct())
+        val dao = db.recordDao()
+        val deleted = runBlocking { dao.rows(listOf("c1", "c2", "d1", "c3", "d2")) }.filter { it.record.deletedAt != null }
+        assertEquals(listOf("c1", "c2", "d1"), deleted.map { it.record.id }.sorted())
+        assertEquals(listOf("c1", "c2", "c3", "d1", "d2"), queuedRecords().sorted())
+        val things = runBlocking { dao.thingRows(dao.queuedThings().map { it.thingId }) }
+        val drug = things.filterIsInstance<ThingRow.Medicine>().single { it.entity.id == "m1" }
+        assertNotNull(drug.entity.thing.deletedAt)
+    }
+
     private fun day(date: LocalDate) = runBlocking {
         (repository.days(date, date).first() as AppResult.Success).data.single()
     }

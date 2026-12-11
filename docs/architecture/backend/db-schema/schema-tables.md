@@ -159,7 +159,7 @@ Entered once, reused by many acts. Two families, one table per kind. Every thing
 | note | text | | |
 | created_at, edited_at | timestamptz | | |
 | not_used_since | timestamptz | | the **"Not used anymore"** tag, as the moment it stopped; screens show "since Tue 3 Nov". Still listed, no longer offered when logging; empty while in use |
-| deleted_at | timestamptz | | only for a thing created by mistake that nothing points to (P3 task); otherwise never deleted |
+| deleted_at | timestamptz | | only for a thing created by mistake that nothing points to (P3 task), or a medication deleted with its courses and doses (all stamped together); otherwise never deleted |
 
 ### Products: what I take or use
 

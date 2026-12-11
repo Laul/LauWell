@@ -19,7 +19,7 @@ import com.laul.lauwell.core.thing.Thing
 // A Products table embeds ProductColumns, a Resources table ResourceColumns, never both. Times are epoch
 // milliseconds; column names match Postgres.
 
-/** Columns every thing table has. [deletedAt] is only for a thing created by mistake that nothing points to. */
+/** Columns every thing table has. [deletedAt] is only for a thing created by mistake that nothing points to, or a medication deleted with its courses and doses. */
 data class ThingColumns(
     val name: String,
     val note: String? = null,

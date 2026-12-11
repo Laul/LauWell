@@ -73,6 +73,8 @@ class MedicationFormViewModelTest {
         override fun end(course: MedicationCourse, lastDay: LocalDate, reason: EndReason) = AppResult.Success(Unit)
         override fun changeDose(course: MedicationCourse, next: MedicationCourse) = AppResult.Success(Unit).also { doseChanges += course to next }
         override fun deleteCourse(id: RecordId) = AppResult.Success(Unit)
+        val deletedMedications = mutableListOf<ThingId>()
+        override fun deleteMedication(id: ThingId) = AppResult.Success(Unit).also { deletedMedications += id }
         override fun newDoseId() = RecordId("d")
         override fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>> = flowOf(AppResult.Success(emptyList()))
         override fun record(dose: DoseTaken) = AppResult.Success(Unit)
@@ -182,6 +184,13 @@ class MedicationFormViewModelTest {
         assertEquals(next.id, detail.next?.id)
         assertFalse("a dose change is undone by editing the new course", detail.canUndoEnd)
         assertTrue(vm.undoEnd() is AppResult.Error)
+    }
+
+    @Test
+    fun `delete on the detail deletes that medication`() {
+        val vm = MedicationDetailViewModel(repository, clock, iron.id)
+        assertTrue(vm.delete() is AppResult.Success)
+        assertEquals(listOf(iron.id), repository.deletedMedications)
     }
 
     @Test

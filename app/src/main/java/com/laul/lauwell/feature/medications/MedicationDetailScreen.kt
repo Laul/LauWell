@@ -47,7 +47,6 @@ import com.laul.lauwell.core.ui.components.DashedButton
 import com.laul.lauwell.core.ui.components.DayStrip
 import com.laul.lauwell.core.ui.components.FieldLabel
 import com.laul.lauwell.core.ui.components.FilledButton
-import com.laul.lauwell.core.ui.components.IconAction
 import com.laul.lauwell.core.ui.components.LauWellBottomSheet
 import com.laul.lauwell.core.ui.components.OptionChip
 import com.laul.lauwell.core.ui.components.Panel
@@ -58,13 +57,19 @@ import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.components.StrokeButton
 import com.laul.lauwell.core.ui.components.ValueRow
 import com.laul.lauwell.core.ui.components.monoSpans
+import com.laul.lauwell.core.ui.components.MenuAction
+import com.laul.lauwell.core.ui.components.MenuItem
+import com.laul.lauwell.core.ui.components.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import java.time.Clock
 import java.time.LocalDate
 
 /**
  * A medication (design board 7): its pill, name and strength, the current course's schedule, the last 7 days and the
- * earlier courses; the pencil edits it ([onEdit]), "End this medication" opens the end sheet (board 8). "Dose changed"
+ * earlier courses; the header's "…" menu edits it ([onEdit]) or deletes it for good (a sheet asks twice, then [onDeleted]
+ * goes back), "End this medication" opens the end sheet (board 8). "Dose changed"
  * there goes on to the form ([onChangeDose]) for the new dose, which ends this course. An ended medication offers
  * "Take it again" ([onTakeAgain]) instead.
  */
@@ -75,10 +80,12 @@ fun MedicationDetailScreen(
     onEdit: () -> Unit,
     onChangeDose: (lastDay: LocalDate) -> Unit,
     onTakeAgain: () -> Unit,
+    onDeleted: () -> Unit,
 ) {
     val viewModel = appViewModel(key = "medication-${id.value}") { MedicationDetailViewModel(medicationRepository, Clock.systemDefaultZone(), id) }
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     var ending by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val today = remember { viewModel.today() }
     fun report(result: AppResult<Unit>) {
@@ -86,6 +93,7 @@ fun MedicationDetailScreen(
     }
     DetailContent(
         detail, today, error, onBack, onEdit,
+        onDelete = { error = null; deleting = true },
         onEnd = { error = null; ending = true },
         onUndoEnd = { report(viewModel.undoEnd()) },
         onTakeAgain = onTakeAgain,
@@ -102,6 +110,18 @@ fun MedicationDetailScreen(
             if (reason == EndReason.DoseChanged) onChangeDose(lastDay) else report(viewModel.end(lastDay, reason))
         },
     )
+    DeleteSheet(
+        visible = deleting && detail != null,
+        name = detail?.medication?.name.orEmpty(),
+        courses = detail?.entry?.courses?.size ?: 0,
+        onDismiss = { deleting = false },
+        onDelete = {
+            deleting = false
+            val result = viewModel.delete()
+            report(result)
+            if (result is AppResult.Success) onDeleted()
+        },
+    )
 }
 
 @Composable
@@ -111,6 +131,7 @@ private fun DetailContent(
     error: String?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onEnd: () -> Unit,
     onUndoEnd: () -> Unit,
     onTakeAgain: () -> Unit,
@@ -119,7 +140,15 @@ private fun DetailContent(
     val type = LauWellTheme.typography
     Column(Modifier.fillMaxSize()) {
         TitleBar(null, onBack, backLabel = "Back to Medications") {
-            if (detail != null) IconAction(R.drawable.ic_edit, "Edit ${detail.medication.name}", onEdit)
+            if (detail != null) {
+                MenuAction(
+                    "More for ${detail.medication.name}",
+                    listOf(
+                        MenuItem("Edit", R.drawable.ic_edit, onClick = onEdit),
+                        MenuItem("Delete", R.drawable.ic_delete, danger = true, onClick = onDelete),
+                    ),
+                )
+            }
         }
         if (detail == null) return@Column
         val current = detail.current
@@ -344,6 +373,53 @@ private fun EndSheetContent(
     }
 }
 
+/**
+ * "Delete …?": the second confirmation after the menu's Delete. What goes is spelled out, and the Delete button
+ * stays off until the switch says the user understands it can't be undone.
+ */
+@Composable
+private fun DeleteSheet(visible: Boolean, name: String, courses: Int, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    LauWellBottomSheet(visible = visible, onDismissRequest = onDismiss) {
+        DeleteSheetContent(name, courses, onDismiss, onDelete)
+    }
+}
+
+@Composable
+private fun DeleteSheetContent(name: String, courses: Int, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    var sure by rememberSaveable { mutableStateOf(false) }
+    val history = when (courses) {
+        0 -> "every dose logged for it"
+        1 -> "its course and every dose logged for it"
+        else -> "its $courses courses and every dose logged for it"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            BasicText("Delete $name?", style = type.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = colors.ink))
+            BasicText(
+                "This removes $name, $history, from Today, History and all your devices. To stop taking it and keep its history, end it instead.",
+                style = type.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.ink2),
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .toggleable(value = sure, role = Role.Switch, onValueChange = { sure = it }),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm),
+        ) {
+            BasicText("I understand this can't be undone", style = type.body.copy(fontWeight = FontWeight.Medium, color = colors.ink), modifier = Modifier.weight(1f))
+            Switch(checked = sure)
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StrokeButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f).height(52.dp))
+            FilledButton(text = "Delete", onClick = onDelete, enabled = sure, danger = true, modifier = Modifier.weight(2f))
+        }
+    }
+}
+
 // Previews ---------------------------------------------------------------------------------------------------------
 
 private fun sampleDetail(): MedicationDetail {
@@ -359,7 +435,7 @@ private fun sampleDetail(): MedicationDetail {
 private fun DetailPreview() {
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            DetailContent(sampleDetail(), Samples.today, null, {}, {}, {}, {}, {})
+            DetailContent(sampleDetail(), Samples.today, null, {}, {}, {}, {}, {}, {})
         }
     }
 }
@@ -372,7 +448,7 @@ private fun EndingPreview() {
     val entry = detail.entry.copy(courses = detail.entry.courses.map { if (it.id == ended.id) ended else it })
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            DetailContent(detail.copy(entry = entry, current = ended), Samples.today, null, {}, {}, {}, {}, {})
+            DetailContent(detail.copy(entry = entry, current = ended), Samples.today, null, {}, {}, {}, {}, {}, {})
         }
     }
 }
@@ -383,6 +459,16 @@ private fun EndSheetPreview() {
     LauWellTheme {
         Column(Modifier.background(LauWellTheme.colors.surface).padding(20.dp)) {
             EndSheetContent("Iron", sampleDetail().current!!, Samples.today, {}, { _, _ -> })
+        }
+    }
+}
+
+@Preview(name = "Delete sheet", widthDp = 390, heightDp = 360)
+@Composable
+private fun DeleteSheetPreview() {
+    LauWellTheme {
+        Column(Modifier.background(LauWellTheme.colors.surface).padding(20.dp)) {
+            DeleteSheetContent("Iron", 2, {}, {})
         }
     }
 }

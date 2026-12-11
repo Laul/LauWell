@@ -98,6 +98,9 @@ class MedicationDetailViewModel(
         if (saved is AppResult.Error || detail.medication.notUsedSince == null) return saved
         return repository.saveMedication(detail.medication.copy(notUsedSince = null))
     }
+
+    /** Deletes the medication for good, with its courses and every dose logged for it. */
+    fun delete(): AppResult<Unit> = repository.deleteMedication(id)
 }
 
 /** What the add flow was opened for (design flow A v3). */

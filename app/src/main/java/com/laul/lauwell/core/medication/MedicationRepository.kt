@@ -49,6 +49,12 @@ interface MedicationRepository {
     /** Deletes a course entered by mistake; its record stays as a tombstone so the deletion syncs. */
     fun deleteCourse(id: RecordId): AppResult<Unit>
 
+    /**
+     * Deletes the medication for good: it, every course of it and every dose logged for it leave the lists, History
+     * and Today, on every device. The rows stay as tombstones so the deletion syncs.
+     */
+    fun deleteMedication(id: ThingId): AppResult<Unit>
+
     fun newDoseId(): RecordId
 
     /**

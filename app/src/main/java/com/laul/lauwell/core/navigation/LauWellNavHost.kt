@@ -194,6 +194,7 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                             onEdit = { navController.navigate(Routes.medicationForm("edit", id)) },
                                             onChangeDose = { navController.navigate(Routes.medicationForm("dose", id, it)) },
                                             onTakeAgain = { navController.navigate(Routes.medicationForm("again", id)) },
+                                            onDeleted = navController::popBackStack,
                                         )
                                     }
                                 }

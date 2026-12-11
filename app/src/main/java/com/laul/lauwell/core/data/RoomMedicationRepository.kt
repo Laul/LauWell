@@ -100,6 +100,13 @@ class RoomMedicationRepository(
 
     override fun deleteCourse(id: RecordId) = write { records.markDeleted(id.value, clock.millis()) }
 
+    override fun deleteMedication(id: ThingId) = write {
+        val at = clock.millis()
+        dao.doseIdsOf(id.value).forEach { records.markDeleted(it, at) }
+        dao.coursesOf(id.value).forEach { records.markDeleted(it.record.id, at) }
+        dao.markDeleted(id.value, at)
+    }
+
     override fun newDoseId() = RecordId(UUID.randomUUID().toString())
 
     override fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>> {

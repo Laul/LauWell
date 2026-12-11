@@ -112,7 +112,9 @@ example when symptoms line up with it. Instead it gets the tag **"Not used anymo
   instead of a duplicate.
 
 The one exception, a thing created by mistake that nothing points to yet, can be deleted. That is its own task on
-the board (*Delete a thing created by mistake*, P3).
+the board (*Delete a thing created by mistake*, P3). A **medication** can be deleted outright from its detail screen
+("…" → Delete, confirmed twice): the drug, its courses and its doses all get `deleted_at` together, so nothing left
+points at a deleted row. The rows stay as tombstones, so the deletion syncs to every device.
 
 ## 5. "Add it on the spot" in a logging sheet
 
