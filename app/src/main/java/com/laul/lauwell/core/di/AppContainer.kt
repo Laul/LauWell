@@ -42,6 +42,7 @@ import com.laul.lauwell.core.settings.PinnedMetrics
 import com.laul.lauwell.core.sync.EntrySync
 import com.laul.lauwell.core.sync.EntrySyncSchedule
 import com.laul.lauwell.core.sync.EntrySyncWorkerFactory
+import com.laul.lauwell.core.medication.DrugLookup
 import com.laul.lauwell.core.sync.HttpSyncApi
 import com.laul.lauwell.core.sync.WorkManagerEntrySyncSchedule
 import kotlinx.coroutines.tasks.await
@@ -144,13 +145,20 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * What you log, kept in step with Postgres through the sync API. The ID token comes from Firebase,
-     * which caches and refreshes it; it never leaves this call.
+     * Our API (sync, Health Canada drug search). The ID token comes from Firebase, which caches and refreshes it; it
+     * never leaves this call.
      */
-    val entrySync: EntrySync by lazy {
-        val api = HttpSyncApi(BuildConfig.SYNC_API_URL) { forceRefresh ->
+    private val api: HttpSyncApi by lazy {
+        HttpSyncApi(BuildConfig.SYNC_API_URL) { forceRefresh ->
             firebaseAuth.currentUser?.getIdToken(forceRefresh)?.await()?.token
         }
+    }
+
+    /** The add flow's Health Canada search, through our API. */
+    val drugLookup: DrugLookup get() = api
+
+    /** What you log, kept in step with Postgres through the sync API. */
+    val entrySync: EntrySync by lazy {
         EntrySync(database.recordDao(), api, authRepository.session, Clock.systemUTC())
     }
 

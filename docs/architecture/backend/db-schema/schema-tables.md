@@ -184,6 +184,29 @@ Codes on a medication (2026-12-06, replaces the generic `code` + `code_system` a
 source is Health Canada's Drug Product Database, which gives two codes, so two columns: the DIN in `reference_code` and
 the ATC in `atc_code`. A table of codes only if a third system (RxNorm…) is ever needed.
 
+### Reference data: `drug_product` (PG only)
+
+**Built 2026-12-10** (`0006_drug_product.sql`, task *Medication: drug lookup*). Our copy of Health Canada's Drug Product
+Database: one row per marketed human drug (a DIN), filled by `backend/db/import-drugs.js` from the monthly extract
+(`allfiles.zip`), which replaces the whole table in one transaction (`npm run import:drugs:neon`, by hand). Not personal:
+no `user_id`, no row-level security, not synced to the phone; `lauwell_api` can only read it. The add flow searches it
+through `POST /drugs/search`, grouped by ingredients + strength + dosage form + route; a pick copies the facts onto the
+user's own `medication` row (`source = lookup`), so a later import never changes a saved medication.
+
+| Column | Type | Key | Meaning |
+|---|---|---|---|
+| drug_code | integer | PK | Health Canada's product id |
+| din | text | | drug identification number (8 digits); copied to `medication.reference_code` when a pick is one product |
+| brand | text | | as Health Canada writes it ("PANTOLOC"); searched, not shown |
+| ingredients | text | | display names, sorted: "Pantoprazole", "Amoxicillin / Clavulanic acid" |
+| strength | text | | "40 mg", "875 mg / 125 mg", "250 mg/5 mL" |
+| dosage_form | text | | Health Canada's form, shown in the results only ("Tablet, delayed release") |
+| form | text | | one of the add flow's 12 forms (the app's pill_shape keys), from the form and route |
+| route | text | | "oral", "intravenous, intramuscular" |
+| atc_code | text | | WHO ATC |
+| search | text | | lower-case brand and ingredient names; each word typed must start a word |
+| imported_at | timestamptz | | when the extract was loaded |
+
 ### Resources: who and where care comes from
 
 Family columns, on each Resources table:

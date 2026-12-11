@@ -1,5 +1,6 @@
 %% C4 level 2 - Containers. Solid = built, dashed = planned, amber = built and being removed (M9).
 %% Updated 2026-11-11: Neon provisioned with schema v1; the sync API deployed (backend/api) and called by EntrySync.
+%% Updated 2026-12-10: POST /drugs/search, on drug_product (our copy of Health Canada's Drug Product Database).
 flowchart TB
   classDef app fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
   classDef store fill:#dbe8f5,stroke:#4b78a8,color:#16191C
@@ -27,11 +28,12 @@ flowchart TB
 
   subgraph STORE["Postgres store (M9)"]
     direction TB
-    API["<b>Sync API</b><br/>Firebase Cloud Function, us-east5 (Ohio)<br/>POST /push, POST /pull. Checks the<br/>Firebase ID token, maps it to users.id.<br/>Deployed"]:::cloud
-    PG[("<b>Neon Postgres</b><br/>AWS US East 2 (Ohio), plain Postgres<br/>Schema v1: users, entries (record,<br/>values, links), file metadata.<br/>Row-level security. Planned: raw readings.<br/>Source of truth")]:::store
+    API["<b>Sync API</b><br/>Firebase Cloud Function, us-east5 (Ohio)<br/>POST /push, /pull, /drugs/search.<br/>Checks the Firebase ID token, maps it to users.id.<br/>Deployed"]:::cloud
+    PG[("<b>Neon Postgres</b><br/>AWS US East 2 (Ohio), plain Postgres<br/>Schema v1: users, entries (record,<br/>values, links), file metadata, catalogues;<br/>drug_product (Health Canada, shared).<br/>Row-level security. Planned: raw readings.<br/>Source of truth")]:::store
   end
 
   GI["<b>Google Identity</b><br/>via Credential Manager"]:::ext
+  DPD["<b>Health Canada DPD extract</b><br/>allfiles.zip, monthly"]:::ext
 
   P -->|"uses"| APP
   APP -->|"daily summaries, sync token and time;<br/>entries and outbox"| ROOM
@@ -39,7 +41,8 @@ flowchart TB
   APP -->|"reads aggregates and changes<br/>(Health Connect client)"| HC
   APP -->|"1. requests Google ID token"| GI
   APP -->|"2. signInWithCredential"| AUTH
-  APP -->|"sends the outbox, pulls changes<br/>(Firebase ID token)"| API
+  APP -->|"sends the outbox, pulls changes,<br/>searches drugs (Firebase ID token)"| API
+  DPD -->|"npm run import:drugs:neon<br/>(by hand)"| PG
   AUTH -.->|"token verified"| API
   API -.->|"upserts, reads"| PG
   APP -.->|"planned: photos, documents"| ST

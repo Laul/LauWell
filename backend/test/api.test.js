@@ -165,7 +165,7 @@ async function call(path, { method = 'POST', token = 'valid:alice', body = {} } 
   return res;
 }
 
-test('the API answers only signed-in POSTs on its two routes', async () => {
+test('the API answers only signed-in POSTs on its routes', async () => {
   assert.equal((await call('/pull', { token: null })).code, 401);
   assert.equal((await call('/pull', { token: 'forged' })).code, 401);
   assert.equal((await call('/pull', { method: 'GET' })).code, 405);

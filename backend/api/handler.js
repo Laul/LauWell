@@ -1,11 +1,12 @@
-// The HTTP side of the API: POST /push and POST /pull, each with "Authorization: Bearer <Firebase ID token>".
+// The HTTP side of the API: POST /push, POST /pull and POST /drugs/search, each with "Authorization: Bearer <Firebase ID token>".
 // Dependencies come in, so the tests run it on PGlite with a fake token check:
 //   verifyToken(token) → { uid }, throws when the token is missing, expired or forged
 //   runAs(uid, fn)     → fn(tx) inside that person's request transaction (session.js)
 // Logs carry only the operation and an error code, never a body: no health data in logs.
+import { searchDrugs } from './drugs.js';
 import { BadRequest, pull, push } from './sync.js';
 
-const ROUTES = { '/push': push, '/pull': pull };
+const ROUTES = { '/push': push, '/pull': pull, '/drugs/search': searchDrugs };
 
 export function makeHandler({ verifyToken, runAs }) {
   return async (req, res) => {

@@ -3,7 +3,8 @@
 %% (two families of things, detail tables with named links, "Not used anymore"). Status: USERS, AUTH_IDENTITY, RECORD, RECORD_VALUE,
 %% RECORD_LINK and FILE built in backend/db/migrations (2026-11-09; record.time_set 2026-11-28); CARE_FACILITY, CARE_PROVIDER and SUPPLIER
 %% built 2026-12-01 (0003_resources.sql); MEDICATION built 2026-12-06 (0004_medication.sql), MEDICATION_COURSE and DOSE_TAKEN built
-%% 2026-12-07 (0005_medication_details.sql, synced with their record); the rest is a proposal (Planning: M9).
+%% 2026-12-07 (0005_medication_details.sql, synced with their record); DRUG_PRODUCT built 2026-12-10 (0006_drug_product.sql, Health
+%% Canada's drugs, shared reference data, no link: a pick copies its facts onto MEDICATION); the rest is a proposal (Planning: M9).
 %% Column-level reference: schema-tables.md (edit that first). Every Postgres table also carries user_id -> USERS; only the
 %% identity and sensor tables show it here, to keep the diagram readable.
 erDiagram
@@ -106,6 +107,19 @@ erDiagram
     timestamptz uploaded_at
     timestamptz deleted_at
     bigint change_seq "sync number, PG only"
+  }
+
+  DRUG_PRODUCT {
+    int drug_code PK "Health Canada, shared, no user_id (0006)"
+    text din
+    text brand
+    text ingredients
+    text strength
+    text dosage_form "shown only"
+    text form "one of the 12"
+    text route
+    text atc_code
+    timestamptz imported_at
   }
 
   MEDICATION {

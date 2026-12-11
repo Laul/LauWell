@@ -1,5 +1,6 @@
 package com.laul.lauwell.feature.medications
 
+import com.laul.lauwell.core.medication.DrugMatch
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.Schedule
 import com.laul.lauwell.core.medication.ScheduledDose
@@ -7,6 +8,7 @@ import com.laul.lauwell.core.medication.TakeWith
 import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
+import com.laul.lauwell.core.thing.ThingSource
 import com.laul.lauwell.core.ui.components.MedicationForm
 import com.laul.lauwell.core.ui.components.PillColor
 import com.laul.lauwell.core.ui.components.PillLook
@@ -54,7 +56,15 @@ data class MedicationDraft(
     /** Kept from the course it follows, not edited here. */
     val indication: String? = null,
     val maxPerDay: Int? = null,
+    /** Matched to Health Canada's record: name, strength and form are locked ([locked]). */
+    val found: FoundDrug? = null,
 ) {
+    /** Name, strength and form come from Health Canada and can't be edited. */
+    val locked: Boolean get() = found != null
+
+    /** Under the name in the card: "Tablet · oral" (the route only for a Health Canada match). */
+    val formLine: String? get() = form?.let { listOfNotNull(it.label, found?.route?.takeIf(String::isNotBlank)).joinToString(" · ") }
+
     /** What is still needed before "Add medication": "Name", "Strength", "Form", "Days". Empty: ready. */
     val stillNeeded: List<String>
         get() = buildList {
@@ -151,13 +161,23 @@ data class MedicationDraft(
     /** The medication to save: [medication] edited, or a new one with [id] created at [now]. */
     fun toMedication(id: ThingId, now: Instant): Medication {
         val base = medication ?: Medication(id = id, name = "", createdAt = now)
-        return base.copy(
+        val edited = base.copy(
             name = name.trim(),
             strength = strength.ifEmpty { null },
             form = form?.label,
             pillShape = form?.key,
             pillColor = color?.key ?: form?.let { PillColor.White.key },
         )
+        return found?.let {
+            edited.copy(
+                source = ThingSource.Lookup,
+                route = it.route,
+                activeIngredient = it.activeIngredient,
+                atcCode = it.atcCode,
+                referenceCode = it.din,
+                lookedUpAt = it.lookedUpAt,
+            )
+        } ?: edited
     }
 
     /** The course to save, [id] pointing at [medicationId]. */
@@ -214,6 +234,22 @@ data class MedicationDraft(
                 note = if (keepEnd) course?.note.orEmpty() else "",
                 indication = course?.indication,
                 maxPerDay = course?.maxPerDay,
+                found = medication.takeIf { it.source == ThingSource.Lookup }?.let {
+                    FoundDrug(it.route, it.activeIngredient, it.atcCode, it.referenceCode, it.lookedUpAt)
+                },
+            )
+        }
+
+        /** Step 1's Health Canada result [match], picked at [now]: name, strength and form filled and locked. */
+        fun fromMatch(match: DrugMatch, start: LocalDate, now: Instant): MedicationDraft {
+            val (amount, unit) = splitStrength(match.strength)
+            return MedicationDraft(
+                name = match.ingredients,
+                amount = amount,
+                unit = unit,
+                form = MedicationForm.fromKey(match.form) ?: MedicationForm.Other,
+                start = start,
+                found = FoundDrug(match.route, match.ingredients, match.atcCode, match.din, now),
             )
         }
 
@@ -227,6 +263,18 @@ data class MedicationDraft(
         }
     }
 }
+
+/**
+ * What a Health Canada match adds to the medication (decision "Health Canada drug lookup", 2026-12-10): the route, the
+ * active ingredient(s), the ATC code, the DIN when the match was one product, and when it was looked up.
+ */
+data class FoundDrug(
+    val route: String?,
+    val activeIngredient: String?,
+    val atcCode: String?,
+    val din: String?,
+    val lookedUpAt: Instant?,
+)
 
 /** The smallest step of an amount per take: half a tablet. */
 const val AmountStep = 0.5

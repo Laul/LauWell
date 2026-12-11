@@ -4,6 +4,8 @@
 %% Sync: our own (2026-11-09).
 %% Updated 2026-12-07 (Sync the details of acts): medication_course and dose_taken (0005) travel with their record, as
 %% its `detail` in push and pull.
+%% Updated 2026-12-10 (Medication: drug lookup): drug_product (0006), our copy of Health Canada's Drug Product Database,
+%% filled by db/import-drugs.js and searched by POST /drugs/search.
 flowchart TB
   classDef app fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
   classDef store fill:#dbe8f5,stroke:#4b78a8,color:#16191C
@@ -20,6 +22,7 @@ flowchart TB
     MAP["<b>Request session</b><br/>one transaction per request as lauwell_api;<br/>app.begin_request maps the uid to users.id"]:::cloud
     WRITE["<b>Push</b><br/>upserts records with values, links<br/>and detail row (course, dose),<br/>latest edit wins, deletion final;<br/>each change accepted or refused with a reason"]:::cloud
     FEED["<b>Pull</b><br/>records and things with change_seq<br/>above the last one the phone saw, paged"]:::cloud
+    SEARCH["<b>Drug search</b><br/>POST /drugs/search: marketed drugs<br/>grouped by ingredient + strength + form,<br/>form mapped to the add flow's 12"]:::cloud
     RWRITE["<b>Readings writer</b><br/>upsert on the Health Connect record_id"]:::planned
   end
 
@@ -30,20 +33,27 @@ flowchart TB
     RD[("<b>readings</b><br/>metric, time, quantity, value, origin,<br/>record_id unique. Every raw reading kept")]:::planned
     FILEM[("<b>file</b><br/>metadata, path in Cloud Storage")]:::store
     DER[("<b>Derived values</b><br/>resting HR per night, HR variability,<br/>time above a threshold, recomputable")]:::planned
+    DRUGS[("<b>drug_product</b><br/>Health Canada's marketed drugs,<br/>shared reference data (no user_id);<br/>lauwell_api reads only")]:::store
     RLS["<b>Row-level security</b><br/>every row scoped to the signed-in user"]:::store
   end
 
   ST[("<b>Cloud Storage</b><br/>file contents and nightly dumps")]:::planned
   BKP["<b>Nightly backup</b><br/>pg_dump to Cloud Storage,<br/>restore tested"]:::planned
   TESTS["<b>Security and sync tests</b><br/>PGlite, backend/test"]:::ext
+  DPD["<b>Health Canada DPD extract</b><br/>allfiles.zip, monthly"]:::ext
+  IMPORT["<b>import-drugs.js</b><br/>by hand, as the owner role;<br/>replaces the table in one transaction"]:::ext
   AI["<b>AI analysis</b><br/>reads derived values.<br/>Which service may see health data: open"]:::planned
 
-  APP -->|"POST /push, /pull<br/>(ID token)"| VERIFY
+  APP -->|"POST /push, /pull,<br/>/drugs/search (ID token)"| VERIFY
   AUTH -->|"token"| APP
   VERIFY --> MAP
   MAP --> WRITE
   MAP --> FEED
   MAP -.-> RWRITE
+  MAP --> SEARCH
+  SEARCH --> DRUGS
+  DPD --> IMPORT
+  IMPORT --> DRUGS
   WRITE --> ENT
   FEED --> ENT
   RWRITE -.-> RD

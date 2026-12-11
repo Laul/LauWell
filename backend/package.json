@@ -1,7 +1,7 @@
 {
   "name": "lauwell-backend",
   "private": true,
-  "description": "LauWell server: the Postgres schema (Neon) with its migrations, and the sync API (a Firebase Cloud Function); their tests on PGlite.",
+  "description": "LauWell server: the Postgres schema (Neon) with its migrations, the Health Canada drug import, and the API (a Firebase Cloud Function); their tests on PGlite.",
   "type": "module",
   "main": "api/index.js",
   "engines": {
@@ -11,6 +11,8 @@
     "test": "node --test test/",
     "migrate": "node db/migrate.js",
     "migrate:neon": "DATABASE_URL=\"$(security find-generic-password -s lauwell-neon-migrate -w)\" node db/migrate.js",
+    "import:drugs": "node db/import-drugs.js",
+    "import:drugs:neon": "DATABASE_URL=\"$(security find-generic-password -s lauwell-neon-migrate -w)\" node db/import-drugs.js",
     "deploy:api": "firebase deploy --only functions"
   },
   "dependencies": {

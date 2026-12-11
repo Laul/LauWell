@@ -4,6 +4,8 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.medication.DoseTaken
+import com.laul.lauwell.core.medication.DrugLookup
+import com.laul.lauwell.core.medication.DrugMatch
 import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.MedicationDay
@@ -15,6 +17,7 @@ import com.laul.lauwell.core.medication.TakeWith
 import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
+import com.laul.lauwell.core.thing.ThingSource
 import com.laul.lauwell.core.ui.components.PillColor
 import com.laul.lauwell.core.ui.components.MedicationForm
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +39,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.io.IOException
 import java.time.ZoneOffset
 
 // The add flow's steps and what each mode writes, on a fake repository. Robolectric for the main thread.
@@ -83,7 +88,103 @@ class MedicationFormViewModelTest {
 
     private val repository = Fake(listOf(MedicationWithCourses(iron, listOf(ironCourse)), MedicationWithCourses(amox, listOf(amoxCourse))))
 
-    private fun form(mode: FormMode) = MedicationFormViewModel(repository, clock, mode)
+    private val panto40 = DrugMatch("Pantoprazole", "40 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", "02229453", 1)
+    private val amoxClav = DrugMatch("Amoxicillin / Clavulanic acid", "875 mg / 125 mg", "Tablet", "tablet", "oral", "J01CR02", null, 7)
+
+    /** Health Canada's search: [results] for any query, or offline. Counts the queries asked. */
+    private class FakeLookup(var results: List<DrugMatch> = emptyList(), var offline: Boolean = false) : DrugLookup {
+        val asked = mutableListOf<String>()
+        override suspend fun search(query: String): List<DrugMatch> {
+            asked += query
+            if (offline) throw IOException("offline")
+            return results
+        }
+    }
+
+    private val lookup = FakeLookup(listOf(panto40))
+
+    private fun form(mode: FormMode) = MedicationFormViewModel(repository, lookup, clock, mode, searchDelayMs = 0)
+
+    /** [vm]'s Health Canada part once settled. */
+    private fun foundAfter(vm: MedicationFormViewModel, query: String): Found {
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { vm.found.collect {} }
+        vm.setQuery(query)
+        shadowOf(Looper.getMainLooper()).idle()
+        return vm.found.value.also { job.cancel() }
+    }
+
+    @Test
+    fun `Health Canada is asked from 3 letters, and says so when it can't be reached`() {
+        val vm = form(FormMode.New)
+        assertEquals(Found.Idle, foundAfter(vm, "pa"))
+        assertTrue(lookup.asked.isEmpty())
+        assertEquals(Found.Results(listOf(panto40)), foundAfter(vm, "panto"))
+        assertEquals(listOf("panto"), lookup.asked)
+
+        lookup.offline = true
+        assertEquals(Found.Unavailable, foundAfter(form(FormMode.New), "pantoloc"))
+    }
+
+    @Test
+    fun `a Health Canada result fills and locks name, strength and form, and is saved with its codes`() {
+        val vm = form(FormMode.New)
+        vm.pickFound(panto40)
+        assertEquals(2, vm.step.value)
+        val draft = vm.draft.value
+        assertTrue(draft.locked)
+        assertEquals("Pantoprazole", draft.name)
+        assertEquals("40 mg", draft.strength)
+        assertEquals(MedicationForm.Tablet, draft.form)
+        assertEquals("Tablet · oral", draft.formLine)
+        assertTrue(draft.isComplete)
+
+        vm.edit { it.copy(color = PillColor.Yellow) }
+        assertTrue(vm.save() is AppResult.Success)
+        val medication = repository.started.single().first
+        assertEquals(ThingSource.Lookup, medication.source)
+        assertEquals("Pantoprazole", medication.name)
+        assertEquals("40 mg", medication.strength)
+        assertEquals("Tablet", medication.form)
+        assertEquals("tablet", medication.pillShape)
+        assertEquals("yellow", medication.pillColor)
+        assertEquals("oral", medication.route)
+        assertEquals("Pantoprazole", medication.activeIngredient)
+        assertEquals("A02BC02", medication.atcCode)
+        assertEquals("02229453", medication.referenceCode)
+        assertEquals(now, medication.lookedUpAt)
+    }
+
+    @Test
+    fun `a combination keeps its strength whole, a group of products stores no DIN, choose another goes back`() {
+        val vm = form(FormMode.New)
+        vm.setQuery("amox")
+        vm.pickFound(amoxClav)
+        assertEquals("875 mg / 125 mg", vm.draft.value.strength)
+        vm.chooseAnother()
+        assertEquals(1, vm.step.value)
+        assertEquals("amox", vm.query.value)
+        vm.pickFound(amoxClav)
+        vm.save()
+        val medication = repository.started.single().first
+        assertEquals("875 mg / 125 mg", medication.strength)
+        assertNull(medication.referenceCode)
+    }
+
+    @Test
+    fun `editing a Health Canada medication keeps it locked and keeps its codes`() {
+        val found = iron.copy(source = ThingSource.Lookup, route = "oral", atcCode = "B03AA07", referenceCode = "02100001", lookedUpAt = now)
+        repository.medications.value = AppResult.Success(listOf(MedicationWithCourses(found, listOf(ironCourse))))
+        val vm = form(FormMode.Edit(iron.id))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(vm.draft.value.locked)
+        vm.chooseAnother()
+        assertEquals("an edit stays on the form", 2, vm.step.value)
+        vm.save()
+        val saved = repository.savedMedications.single()
+        assertEquals(ThingSource.Lookup, saved.source)
+        assertEquals("B03AA07", saved.atcCode)
+        assertNotNull(saved.lookedUpAt)
+    }
 
     @Test
     fun `a new medication typed in goes from find to one form, saved only once name, strength and form are there`() {

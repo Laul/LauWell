@@ -17,7 +17,7 @@ them; they are rebuilt from the `.mmd` files, so change the `.mmd` first.
 | 3 Components, app | `c4-3-components-app-data.mmd` | How data reaches a screen (sync, read path, entries) and the planned sync to Postgres |
 | 3 Components, app | table below | Which screen calls which service |
 | 3 Components, Firebase | `c4-3-components-firebase.mmd` | Auth, the sync API (Cloud Function, Secret Manager), Storage (planned), the old Firestore data kept as a backup |
-| 3 Components, Postgres | `c4-3-components-postgres.mmd` | Sync API (push, pull), user mapping, tables, row-level security; planned: readings, backup |
+| 3 Components, Postgres | `c4-3-components-postgres.mmd` | Sync API (push, pull, drug search), user mapping, tables, row-level security, the Health Canada drug import; planned: readings, backup |
 
 Rendered page: `lauwell-c4.html`.
 
@@ -50,7 +50,9 @@ entries); `ResourceRepository`'s callers do not change either. Since 2026-12-06 
 Products catalogue; `MedicationRepository` (drug and course, *Medication: catalogue + course*) has no screen yet, so it
 gets a box in level 3 but no column here until Care > Medications uses it. Since 2026-12-07 a course's and a dose's
 detail rows travel with their record (*Sync the details of acts*, Postgres `0005_medication_details.sql`): a field of
-the entries' sync, not a new box.
+the entries' sync, not a new box. Since 2026-12-10 the add flow searches Health Canada's drugs (*Medication: drug
+lookup*): `DrugLookup` is the same API client (`HttpSyncApi`) on `POST /drugs/search`, reading `drug_product`
+(Postgres `0006_drug_product.sql`), our copy of the Drug Product Database, filled by hand with `npm run import:drugs:neon`.
 
 A record's time of day is optional (M10, 2026-11-28, decision *Recording time is optional*): `record.time_set` false
 means a day without a time, stored at its 00:00 (Room version 6, Postgres migration `0002_record_time_set.sql`, the

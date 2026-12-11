@@ -2,6 +2,8 @@ package com.laul.lauwell.core.sync
 
 import com.laul.lauwell.core.data.RecordRows
 import com.laul.lauwell.core.data.ThingRow
+import com.laul.lauwell.core.medication.DrugLookup
+import com.laul.lauwell.core.medication.DrugMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -41,14 +43,31 @@ class SyncHttpException(val status: Int) : IOException("sync API answered $statu
 class NotSignedInException : IOException("not signed in")
 
 /**
- * [SyncApi] over HTTPS with `HttpURLConnection` and `org.json`, both in Android. [idToken] gives the
- * signed-in user's Firebase ID token (fresh when asked), null when signed out. The token never reaches
- * a log or an exception message.
+ * Our API over HTTPS with `HttpURLConnection` and `org.json`, both in Android: the sync ([SyncApi]) and the Health
+ * Canada drug search ([DrugLookup]). [idToken] gives the signed-in user's Firebase ID token (fresh when asked), null
+ * when signed out. The token never reaches a log or an exception message.
  */
 class HttpSyncApi(
     private val baseUrl: String,
     private val idToken: suspend (forceRefresh: Boolean) -> String?,
-) : SyncApi {
+) : SyncApi, DrugLookup {
+
+    override suspend fun search(query: String): List<DrugMatch> {
+        val results = post("/drugs/search", JSONObject().put("q", query)).getJSONArray("results")
+        return (0 until results.length()).map {
+            val r = results.getJSONObject(it)
+            DrugMatch(
+                ingredients = r.getString("ingredients"),
+                strength = r.getString("strength"),
+                dosageForm = r.getString("dosage_form"),
+                form = r.getString("form"),
+                route = r.getString("route"),
+                atcCode = r.optStringOrNull("atc_code"),
+                din = r.optStringOrNull("din"),
+                products = r.optInt("products", 1),
+            )
+        }
+    }
 
     override suspend fun push(changes: List<RecordRows>, things: List<ThingRow>): PushResult {
         val body = JSONObject().put("changes", JSONArray(changes.map { it.toWire() }))
@@ -114,3 +133,5 @@ class HttpSyncApi(
 }
 
 private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
+
+private fun JSONObject.optStringOrNull(name: String): String? = if (isNull(name)) null else optString(name).ifEmpty { null }

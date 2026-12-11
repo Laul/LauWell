@@ -3,6 +3,8 @@ package com.laul.lauwell.feature.medications
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.laul.lauwell.core.common.AppResult
+import com.laul.lauwell.core.medication.DrugLookup
+import com.laul.lauwell.core.medication.DrugMatch
 import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
 import com.laul.lauwell.core.medication.MedicationRepository
@@ -10,15 +12,20 @@ import com.laul.lauwell.core.medication.MedicationWithCourses
 import com.laul.lauwell.core.medication.Schedule
 import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.thing.pickerOptions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -119,14 +126,19 @@ sealed interface FormMode {
 }
 
 /**
- * The add flow (design flow A v3): step 1 finds the medication (your own list for now; Health Canada comes with the
- * lookup task) or takes it as typed, step 2 is one form for the rest. Also edits a medication, changes a dose and
- * starts an ended one again ([FormMode]), on step 2 alone.
+ * The add flow (design flow A v3): step 1 finds the medication (your own list and Health Canada's, [found]) or takes it
+ * as typed, step 2 is one form for the rest. Also edits a medication, changes a dose and starts an ended one again
+ * ([FormMode]), on step 2 alone.
+ *
+ * @param searchDelayMs how long the search waits for the typing to pause before asking Health Canada.
  */
+@OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MedicationFormViewModel(
     private val repository: MedicationRepository,
+    private val lookup: DrugLookup,
     private val clock: Clock,
     val mode: FormMode,
+    searchDelayMs: Long = 300,
 ) : ViewModel() {
 
     fun today(): LocalDate = LocalDate.now(clock)
@@ -157,6 +169,28 @@ class MedicationFormViewModel(
         val byId = free.associateBy { it.medication.id }
         pickerOptions(free.map { it.medication }, query, lastUsed = { null }, includeNotUsed = true).mapNotNull { byId[it.id] }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Health Canada's results for the search, asked once the typing pauses. */
+    val found: StateFlow<Found> = _query
+        .map { it.trim() }
+        .distinctUntilChanged()
+        .debounce(searchDelayMs)
+        .transformLatest { query ->
+            if (query.replace(" ", "").length < MinSearch) {
+                emit(Found.Idle)
+                return@transformLatest
+            }
+            emit(Found.Searching)
+            val results = try {
+                Found.Results(lookup.search(query))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Found.Unavailable
+            }
+            emit(results)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Found.Idle)
 
     init {
         viewModelScope.launch {
@@ -190,6 +224,17 @@ class MedicationFormViewModel(
     fun pick(entry: MedicationWithCourses) {
         _draft.value = MedicationDraft.from(entry.medication, entry.courses.firstOrNull(), today(), keepEnd = false)
         _step.value = 2
+    }
+
+    /** Step 1: a Health Canada result; on to the form, name, strength and form filled and locked. */
+    fun pickFound(match: DrugMatch) {
+        _draft.value = MedicationDraft.fromMatch(match, today(), clock.instant())
+        _step.value = 2
+    }
+
+    /** The lock's "Choose another medication": back to step 1, the search kept. New medications only. */
+    fun chooseAnother() {
+        if (mode == FormMode.New) _step.value = 1
     }
 
     /** Step 1: "Add “…” as typed": on to the form, the name prefilled. */
@@ -236,5 +281,21 @@ class MedicationFormViewModel(
     internal companion object {
         /** The longest "For N days" offered: a year. */
         const val MaxDays = 365
+
+        /** Letters typed before Health Canada is asked (the API answers nothing below). */
+        const val MinSearch = 3
     }
+}
+
+/** Step 1's Health Canada part. */
+sealed interface Found {
+    /** Not asked: fewer than [MedicationFormViewModel.MinSearch] letters. */
+    data object Idle : Found
+
+    data object Searching : Found
+
+    data class Results(val matches: List<DrugMatch>) : Found
+
+    /** Offline, or the API failed: typing it in still works. */
+    data object Unavailable : Found
 }

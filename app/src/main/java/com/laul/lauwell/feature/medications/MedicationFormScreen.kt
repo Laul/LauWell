@@ -54,6 +54,7 @@ import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.di.appViewModel
+import com.laul.lauwell.core.medication.DrugMatch
 import com.laul.lauwell.core.medication.MedicationWithCourses
 import com.laul.lauwell.core.medication.ScheduledDose
 import com.laul.lauwell.core.medication.TakeWith
@@ -90,8 +91,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * The add flow (design flow A v3), full screen without the tab bar: 1 find (your own medications for now, or typed
- * in), 2 one form. Opened for [mode]: a new medication from step 1; an edit, a dose change or taking one again on the
+ * The add flow (design flow A v3), full screen without the tab bar: 1 find (your own medications, Health Canada's
+ * list, or typed in), 2 one form. Opened for [mode]: a new medication from step 1; an edit, a dose change or taking one again on the
  * form alone. Back goes from the form to step 1, then closes ([onClose]); a save calls [onDone].
  */
 @Composable
@@ -102,11 +103,12 @@ fun MedicationFormScreen(mode: FormMode, onClose: () -> Unit, onDone: () -> Unit
         is FormMode.ChangeDose -> "dose-${mode.medication.value}-${mode.lastDay}"
         is FormMode.Again -> "again-${mode.medication.value}"
     }
-    val viewModel = appViewModel(key = "medication-form-$key") { MedicationFormViewModel(medicationRepository, Clock.systemDefaultZone(), mode) }
+    val viewModel = appViewModel(key = "medication-form-$key") { MedicationFormViewModel(medicationRepository, drugLookup, Clock.systemDefaultZone(), mode) }
     val step by viewModel.step.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
+    val found by viewModel.found.collectAsStateWithLifecycle()
     val ready by viewModel.ready.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     BackHandler { if (!viewModel.back()) onClose() }
@@ -118,10 +120,13 @@ fun MedicationFormScreen(mode: FormMode, onClose: () -> Unit, onDone: () -> Unit
         today = viewModel.today(),
         query = query,
         matches = matches,
+        found = found,
         error = error,
         onClose = onClose,
         onQuery = viewModel::setQuery,
         onPick = viewModel::pick,
+        onPickFound = viewModel::pickFound,
+        onChooseAnother = viewModel::chooseAnother,
         onType = viewModel::typeIt,
         onEdit = viewModel::edit,
         onSave = {
@@ -141,10 +146,13 @@ private fun FormContent(
     today: LocalDate,
     query: String,
     matches: List<MedicationWithCourses>,
+    found: Found,
     error: String?,
     onClose: () -> Unit,
     onQuery: (String) -> Unit,
     onPick: (MedicationWithCourses) -> Unit,
+    onPickFound: (DrugMatch) -> Unit,
+    onChooseAnother: () -> Unit,
     onType: () -> Unit,
     onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
     onSave: () -> Unit,
@@ -157,7 +165,7 @@ private fun FormContent(
     }
     val subtitle = when {
         step == 1 -> "What are you taking?"
-        mode == FormMode.New && draft.medication == null -> "Typed by hand"
+        mode == FormMode.New && draft.medication == null && !draft.locked -> "Typed by hand"
         else -> null
     }
     Column(Modifier.fillMaxSize()) {
@@ -171,13 +179,13 @@ private fun FormContent(
             }
         }
         if (step == 1) {
-            ScreenColumn(Modifier.weight(1f)) { StepFind(query, matches, onQuery, onPick, onType) }
+            ScreenColumn(Modifier.weight(1f)) { StepFind(query, matches, found, onQuery, onPick, onPickFound, onType) }
             return@Column
         }
         // The card stays pinned over the form, filling in as it is typed.
         Box(Modifier.padding(start = 20.dp, end = 20.dp, top = LauWellTheme.spacing.xs, bottom = 4.dp)) { TopCard(draft) }
         ScreenColumn(Modifier.weight(1f)) {
-            FormFields(draft, mode, today, onEdit)
+            FormFields(draft, mode, today, onEdit, onChooseAnother)
             error?.let { BasicText(it, style = LauWellTheme.typography.body.copy(fontSize = 14.sp, color = LauWellTheme.colors.danger)) }
         }
         BottomBar(
@@ -192,13 +200,15 @@ private fun FormContent(
     }
 }
 
-/** Step 1: search your medications, or add one as typed. */
+/** Step 1: search your medications and Health Canada's list, or add one as typed. */
 @Composable
 private fun StepFind(
     query: String,
     matches: List<MedicationWithCourses>,
+    found: Found,
     onQuery: (String) -> Unit,
     onPick: (MedicationWithCourses) -> Unit,
+    onPickFound: (DrugMatch) -> Unit,
     onType: () -> Unit,
 ) {
     PickerTextField(query, onQuery, placeholder = "Search by name", icon = R.drawable.ic_search)
@@ -211,13 +221,62 @@ private fun StepFind(
             }
         }
     }
+    HealthCanada(found, onPickFound)
     val typed = query.trim()
     DashedButton(
         text = if (typed.isEmpty()) "Type it in" else "Add “$typed” as typed",
         detail = "Supplements and anything not listed. You choose strength and form.",
         onClick = onType,
     )
-    Note("Searching Health Canada's drug list comes later; for now, type the name in.")
+}
+
+/** Step 1's Health Canada section: "Health Canada · 3 matches", then a row per ingredient + strength + form. */
+@Composable
+private fun HealthCanada(found: Found, onPick: (DrugMatch) -> Unit) {
+    when (found) {
+        Found.Idle -> Unit
+        Found.Searching -> Note("Searching Health Canada…")
+        Found.Unavailable -> Note("Health Canada's list can't be reached right now. You can still type it in.")
+        is Found.Results -> {
+            val matches = found.matches
+            if (matches.isEmpty()) {
+                Note("Not in Health Canada's drug list. Supplements aren't there: type it in.")
+                return
+            }
+            Section("Health Canada · ${matches.size} ${if (matches.size == 1) "match" else "matches"}") {
+                matches.forEachIndexed { i, match -> FoundRow(match, { onPick(match) }, divider = i < matches.lastIndex) }
+            }
+        }
+    }
+}
+
+/** A Health Canada result: the form's icon, name and strength, then Health Canada's form and the route. */
+@Composable
+private fun FoundRow(match: DrugMatch, onClick: () -> Unit, divider: Boolean) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .drawBehind {
+                if (divider) drawLine(colors.lineSoft, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+            }
+            .clickable(onClickLabel = "Choose ${match.ingredients} ${match.strength}", role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm),
+    ) {
+        PillTile(PillLook(MedicationForm.fromKey(match.form) ?: MedicationForm.Other))
+        Column(Modifier.weight(1f)) {
+            NameAndStrength(match.ingredients, match.strength)
+            BasicText(
+                listOf(match.dosageForm, match.route).filter { it.isNotBlank() }.joinToString(" · "),
+                style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /** The pinned card (flow A v3): the icon, name and strength, the form, then the schedule so far. */
@@ -253,10 +312,24 @@ private fun TopCard(draft: MedicationDraft) {
                         modifier = Modifier.alignByBaseline(),
                     )
                 }
-                BasicText(
-                    draft.form?.label ?: "form",
-                    style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (draft.form == null) colors.dose.pending else colors.ink2),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BasicText(
+                        draft.formLine ?: "form",
+                        style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (draft.form == null) colors.dose.pending else colors.ink2),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (draft.locked) {
+                        BasicText(
+                            "Health Canada",
+                            style = type.caption.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = treatments.fg),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(treatments.fg.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
         }
         Box(
@@ -318,29 +391,20 @@ private fun ScheduleSummary(draft: MedicationDraft) {
 /** The form under the card: what it is, how often and when, then More options. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FormFields(draft: MedicationDraft, mode: FormMode, today: LocalDate, onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit) {
+private fun FormFields(
+    draft: MedicationDraft,
+    mode: FormMode,
+    today: LocalDate,
+    onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
+    onChooseAnother: () -> Unit,
+) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var unitOpen by rememberSaveable { mutableStateOf(false) }
     var timeOf by remember { mutableStateOf<ScheduledDose?>(null) }
-    Column {
-        FieldLabel("Name")
-        PickerTextField(draft.name, { v -> onEdit { it.copy(name = v) } }, placeholder = "Calcium")
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            FieldLabel("Strength")
-            PickerTextField(
-                draft.amount,
-                { v -> onEdit { it.copy(amount = v) } },
-                placeholder = "Amount",
-                keyboardType = KeyboardType.Decimal,
-                trailing = { UnitButton(draft.unit) { unitOpen = true } },
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            FieldLabel("Form")
-            FormButton(draft.form, draft.color) { picking = true }
-        }
+    if (draft.locked) {
+        LockedFields(draft, canChooseAnother = mode == FormMode.New, onChooseAnother)
+    } else {
+        EditableFields(draft, onEdit, onPickForm = { picking = true }, onUnit = { unitOpen = true })
     }
     Column {
         FieldLabel("Color")
@@ -371,6 +435,111 @@ private fun FormFields(draft: MedicationDraft, mode: FormMode, today: LocalDate,
     TimeSheet(timeOf, onDismiss = { timeOf = null }) { old, time ->
         timeOf = null
         onEdit { it.replace(old, old.copy(time = time)) }
+    }
+}
+
+/** Name, strength and form as typed. */
+@Composable
+private fun EditableFields(
+    draft: MedicationDraft,
+    onEdit: ((MedicationDraft) -> MedicationDraft) -> Unit,
+    onPickForm: () -> Unit,
+    onUnit: () -> Unit,
+) {
+    Column {
+        FieldLabel("Name")
+        PickerTextField(draft.name, { v -> onEdit { it.copy(name = v) } }, placeholder = "Calcium")
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Strength")
+            PickerTextField(
+                draft.amount,
+                { v -> onEdit { it.copy(amount = v) } },
+                placeholder = "Amount",
+                keyboardType = KeyboardType.Decimal,
+                trailing = { UnitButton(draft.unit) { onUnit() } },
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Form")
+            FormButton(draft.form, draft.color, onPickForm)
+        }
+    }
+}
+
+/**
+ * Name, strength and form from Health Canada (flow A v3 boards 1-2): read only, each with a lock. A lock opens the
+ * note under the name: why, and "Choose another medication" (a new medication only: back to the search).
+ */
+@Composable
+private fun LockedFields(draft: MedicationDraft, canChooseAnother: Boolean, onChooseAnother: () -> Unit) {
+    var why by rememberSaveable { mutableStateOf(false) }
+    Column {
+        FieldLabel("Name")
+        LockedField(draft.name, onLock = { why = !why })
+        if (why) LockNote(canChooseAnother, onChooseAnother)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Strength")
+            LockedField(draft.strength, mono = true, onLock = { why = !why })
+        }
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Form")
+            LockedField(draft.form?.label.orEmpty(), look = draft.look, onLock = { why = !why })
+        }
+    }
+}
+
+/** A field that can't be edited: its text on the soft surface, and a lock at the end. */
+@Composable
+private fun LockedField(text: String, onLock: () -> Unit, mono: Boolean = false, look: PillLook? = null) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    val shape = LauWellTheme.shapes.control
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(colors.surface2)
+            .clickable(onClickLabel = "Why this is locked", role = Role.Button, onClick = onLock)
+            .padding(start = LauWellTheme.spacing.sm, end = LauWellTheme.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (look != null) PillGlyph(look, Modifier.size(22.dp))
+        BasicText(
+            text,
+            style = (if (mono) type.metricSmall.copy(fontSize = 15.sp) else type.item).copy(color = colors.ink2),
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        LauWellIcon(R.drawable.ic_lock, contentDescription = "Locked", tint = colors.ink2, size = 18.dp)
+    }
+}
+
+/** The lock's note (flow A v3 board 2). */
+@Composable
+private fun LockNote(canChooseAnother: Boolean, onChooseAnother: () -> Unit) {
+    val colors = LauWellTheme.colors
+    val shape = LauWellTheme.shapes.panel
+    Column(
+        Modifier
+            .padding(top = LauWellTheme.spacing.xs)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.panel)
+            .border(LauWellTheme.strokes.hairline, colors.panelLine, shape)
+            .padding(LauWellTheme.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs),
+    ) {
+        BasicText(
+            "Matched to the Health Canada record. Name, strength and form can’t be edited.",
+            style = LauWellTheme.typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.ink),
+        )
+        if (canChooseAnother) StrokeButton("Choose another medication", onClick = onChooseAnother)
     }
 }
 
@@ -813,10 +982,16 @@ private val QuickTimes = listOf(LocalTime.of(8, 0), LocalTime.of(12, 0), LocalTi
 private fun FormPreview(step: Int, draft: MedicationDraft) {
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            FormContent(step, FormMode.New, draft, Samples.today, "calc", listOf(Samples.all.last()), null, {}, {}, {}, {}, {}, {})
+            FormContent(step, FormMode.New, draft, Samples.today, "panto", listOf(Samples.all.last()), Found.Results(SampleMatches), null, {}, {}, {}, {}, {}, {}, {}, {})
         }
     }
 }
+
+private val SampleMatches = listOf(
+    DrugMatch("Pantoprazole", "40 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", null, 25),
+    DrugMatch("Pantoprazole", "20 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", null, 7),
+    DrugMatch("Pantoprazole", "40 mg/vial", "Powder for solution", "injection", "intravenous", null, null, 5),
+)
 
 private val typedIncomplete = MedicationDraft(name = "Calcium", start = LocalDate.of(2026, 12, 5))
 
@@ -830,6 +1005,10 @@ private val typedDaily = typedIncomplete.copy(
 @Preview(name = "Add 1/2", widthDp = 390, heightDp = 844)
 @Composable
 private fun FindPreview() = FormPreview(1, typedIncomplete)
+
+@Preview(name = "Add 2/2 from Health Canada", widthDp = 390, heightDp = 1200)
+@Composable
+private fun FoundPreview() = FormPreview(2, MedicationDraft.fromMatch(SampleMatches.first(), LocalDate.of(2026, 12, 5), Samples.now).copy(color = PillColor.Yellow))
 
 @Preview(name = "Add 2/2 incomplete", widthDp = 390, heightDp = 844)
 @Composable
