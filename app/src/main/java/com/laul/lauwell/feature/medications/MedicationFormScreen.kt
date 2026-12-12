@@ -62,6 +62,7 @@ import com.laul.lauwell.core.ui.components.CountStepper
 import com.laul.lauwell.core.ui.components.DashedButton
 import com.laul.lauwell.core.ui.components.DayStrip
 import com.laul.lauwell.core.ui.components.Drums
+import com.laul.lauwell.core.ui.components.DrumsSize
 import com.laul.lauwell.core.ui.components.FieldLabel
 import com.laul.lauwell.core.ui.components.FilledButton
 import com.laul.lauwell.core.ui.components.IconAction
@@ -958,7 +959,7 @@ private fun TimeSheet(dose: ScheduledDose?, onDismiss: () -> Unit, onDone: (Sche
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             BasicText("Time", style = LauWellTheme.typography.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = LauWellTheme.colors.ink))
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                Drums(time, { time = it }, onClose = {}, category = Category.Treatments)
+                Drums(time, { time = it }, onClose = {}, category = Category.Treatments, drums = DrumsSize.Large)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickTimes.forEach { quick ->

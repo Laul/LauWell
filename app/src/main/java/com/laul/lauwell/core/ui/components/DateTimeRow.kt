@@ -340,11 +340,17 @@ private fun TimeTile(
 }
 
 /**
- * The hour (12-hour), minute and AM / PM drums, 72dp tall, over the row and 14dp beyond it above and below: drag a drum up or down, or tap
+ * The hour (12-hour), minute and AM / PM drums ([drums]: Compact, 72dp tall, over the row and 14dp beyond it above and below; Large, 168dp, in a sheet): drag a drum up or down, or tap
  * the value above or below the band, a haptic tick per step. Tapping the band puts the drums away.
  */
 @Composable
-internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () -> Unit, category: Category) {
+internal fun Drums(
+    time: LocalTime?,
+    onChange: (LocalTime) -> Unit,
+    onClose: () -> Unit,
+    category: Category,
+    drums: DrumsSize = DrumsSize.Compact,
+) {
     val colors = LauWellTheme.colors
     val categoryColor = colors.forCategory(category)
     val shape = LauWellTheme.shapes.drums
@@ -352,8 +358,8 @@ internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () 
         Modifier
             .zIndex(1f)
             .fillMaxWidth()
-            // Taller than the row: centred on it, 14dp over and under.
-            .requiredHeight(DrumsHeight)
+            // Compact: taller than the row, centred on it, 14dp over and under. Large: a sheet's own wheel.
+            .requiredHeight(drums.item * 3)
             .shadow(8.dp, shape)
             .clip(shape)
             .background(colors.surface)
@@ -362,9 +368,9 @@ internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () 
         Box(
             Modifier
                 .padding(horizontal = 4.dp)
-                .offset(y = DrumItem)
+                .offset(y = drums.item)
                 .fillMaxWidth()
-                .height(DrumItem)
+                .height(drums.item)
                 .clip(LauWellTheme.shapes.drumBand)
                 .background(categoryColor.tint),
         )
@@ -375,15 +381,16 @@ internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () 
         ) {
             // Blank (another day, no time yet): the first turn of any drum shows 12:00 PM, then it moves.
             fun blank(offset: Int) = if (offset == 0) "––" else null
-            Drum("Hour", 28.dp, { offset -> time?.let { hourText(stepHour(it, offset)) } ?: blank(offset) }, { by ->
+            Drum("Hour", drums.digits, { offset -> time?.let { hourText(stepHour(it, offset)) } ?: blank(offset) }, { by ->
                 onChange(if (time == null) BlankStart else stepHour(time, by))
-            }, onClose, category)
-            BasicText(":", style = LauWellTheme.typography.metric.copy(fontSize = 18.sp, color = categoryColor.fg))
-            Drum("Minutes", 28.dp, { offset -> time?.let { twoDigits(stepMinute(it, offset).minute) } ?: blank(offset) }, { by ->
+            }, onClose, category, drums)
+            val colon = if (drums.large) LauWellTheme.typography.metricLarge else LauWellTheme.typography.metric.copy(fontSize = 18.sp)
+            BasicText(":", style = colon.copy(color = categoryColor.fg))
+            Drum("Minutes", drums.digits, { offset -> time?.let { twoDigits(stepMinute(it, offset).minute) } ?: blank(offset) }, { by ->
                 onChange(if (time == null) BlankStart else stepMinute(time, by))
-            }, onClose, category)
+            }, onClose, category, drums)
             // AM over PM, no wrap: the band holds one, the other shows below (AM) or above (PM).
-            Drum("AM or PM", 26.dp, { offset ->
+            Drum("AM or PM", drums.meridiem, { offset ->
                 time?.let {
                     val pm = it.hour >= 12
                     when (offset) {
@@ -392,7 +399,7 @@ internal fun Drums(time: LocalTime?, onChange: (LocalTime) -> Unit, onClose: () 
                         else -> if (pm) null else "PM"
                     }
                 } ?: blank(offset)
-            }, { by -> onChange(if (time == null) BlankStart else withMeridiem(time, pm = by > 0)) }, onClose, category, small = true)
+            }, { by -> onChange(if (time == null) BlankStart else withMeridiem(time, pm = by > 0)) }, onClose, category, drums, small = true)
         }
     }
 }
@@ -409,6 +416,7 @@ private fun Drum(
     step: (Int) -> Unit,
     onClose: () -> Unit,
     category: Category,
+    drums: DrumsSize,
     small: Boolean = false,
 ) {
     val colors = LauWellTheme.colors
@@ -429,8 +437,8 @@ private fun Drum(
                 contentDescription = name
                 stateDescription = current?.takeUnless { it == "––" } ?: "Not set"
             }
-            .pointerInput(Unit) {
-                val itemPx = DrumItem.toPx()
+            .pointerInput(drums) {
+                val itemPx = drums.item.toPx()
                 var dragged = 0f
                 detectVerticalDragGestures(onDragStart = { dragged = 0f }) { change, dy ->
                     change.consume()
@@ -457,18 +465,37 @@ private fun Drum(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         listOf(-1, 0, 1).forEach { offset ->
-            Box(Modifier.height(DrumItem).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(drums.item).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val shown = label(offset) ?: return@Box
                 if (offset == 0) {
-                    val style = if (small) type.control.copy(color = categoryColor.fg) else type.metric.copy(color = categoryColor.fg)
-                    BasicText(shown, style = style, maxLines = 1)
+                    val style = when {
+                        drums.large && small -> type.metric
+                        drums.large -> type.metricLarge
+                        small -> type.control
+                        else -> type.metric
+                    }
+                    BasicText(shown, style = style.copy(color = categoryColor.fg), maxLines = 1)
                 } else {
-                    val style = if (small) type.control.copy(fontSize = 11.sp, color = colors.ink) else type.metricSmall.copy(color = colors.ink)
+                    val style = when {
+                        drums.large && small -> type.control.copy(fontSize = 15.sp)
+                        drums.large -> type.metric
+                        small -> type.control.copy(fontSize = 11.sp)
+                        else -> type.metricSmall
+                    }.copy(color = colors.ink)
                     BasicText(shown, style = style, modifier = Modifier.alpha(0.4f), maxLines = 1)
                 }
             }
         }
     }
+}
+
+/**
+ * How big the drums are: [Compact] over a 44dp form row (72dp, three 24dp lines); [Large] in a sheet
+ * of its own, where a finger needs room to pick a value (168dp, three 56dp lines).
+ */
+internal enum class DrumsSize(val item: Dp, val digits: Dp, val meridiem: Dp, val large: Boolean) {
+    Compact(item = 24.dp, digits = 28.dp, meridiem = 26.dp, large = false),
+    Large(item = 56.dp, digits = 72.dp, meridiem = 64.dp, large = true),
 }
 
 private fun twoDigits(n: Int) = "%02d".format(Locale.ROOT, n)
@@ -494,8 +521,6 @@ private fun ClearBadge(onClear: () -> Unit, modifier: Modifier) {
 private const val VisibleDays = 4
 private const val MinuteStep = 5
 private val RowHeight = 44.dp
-private val DrumsHeight = 72.dp
-private val DrumItem = 24.dp
 private val BlankStart = LocalTime.NOON
 private val BadgeTarget = 36.dp
 private val WeekdayFormat = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
