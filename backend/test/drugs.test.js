@@ -125,6 +125,16 @@ test('a brand finds its ingredient; words must start a word; too short finds not
   assert.deepEqual((await search('clean')).results, [], 'disinfectants are left out');
 });
 
+test('digits search the DIN, one result per product', async () => {
+  assert.deepEqual((await search('02229453')).results, [
+    { ingredients: 'Pantoprazole', strength: '40 mg', dosage_form: 'Tablet, enteric coated', form: 'tablet', route: 'oral', atc_code: 'A02BC02', products: 1, din: '02229453' },
+  ]);
+  assert.deepEqual((await search('2229453')).results.map((r) => r.din), ['02229453'], 'leading zeros may be left out');
+  assert.deepEqual((await search('022294')).results.map((r) => r.din), ['02229453', '02229454'], 'a DIN prefix finds each product');
+  assert.deepEqual((await search('02')).results, [], 'too short finds nothing');
+  assert.deepEqual((await search('99999999')).results, []);
+});
+
 test('lauwell_api can read the catalogue but not change it', async () => {
   await assert.rejects(db.query('DELETE FROM drug_product'), /permission denied/);
   await assert.rejects(db.query("UPDATE drug_product SET brand = 'X'"), /permission denied/);

@@ -272,7 +272,7 @@ private fun FoundRow(match: DrugMatch, onClick: () -> Unit, divider: Boolean) {
         Column(Modifier.weight(1f)) {
             NameAndStrength(match.ingredients, match.strength)
             BasicText(
-                listOf(match.dosageForm, match.route).filter { it.isNotBlank() }.joinToString(" · "),
+                listOfNotNull(match.dosageForm, match.route, match.din?.let { "DIN $it" }).filter { it.isNotBlank() }.joinToString(" · "),
                 style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
                 maxLines = 1,
             )
