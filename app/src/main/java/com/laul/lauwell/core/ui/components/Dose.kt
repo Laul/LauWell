@@ -133,19 +133,23 @@ fun RecordDoseButton(
                 onClick = { menuAt = now() },
             )
         }
-        menuAt?.let { at ->
-            val gap = with(LocalDensity.current) { LauWellTheme.spacing.xs.roundToPx() }
-            Popup(
-                popupPositionProvider = remember(gap) { AboveEnd(gap) },
-                onDismissRequest = { menuAt = null },
-                properties = PopupProperties(focusable = true),
-            ) {
-                DoseMenu(scheduled = scheduled, now = at, onChoice = { choice ->
-                    menuAt = null
-                    onChoice(choice)
-                })
-            }
-        }
+        menuAt?.let { at -> DoseMenuPopup(scheduled, at, onDismiss = { menuAt = null }, onChoice = onChoice) }
+    }
+}
+
+/** [DoseMenu] in a popup above its anchor ([AboveEnd]); closes itself once a line is picked. */
+@Composable
+private fun DoseMenuPopup(scheduled: LocalDateTime, at: LocalDateTime, onDismiss: () -> Unit, onChoice: (DoseChoice) -> Unit) {
+    val gap = with(LocalDensity.current) { LauWellTheme.spacing.xs.roundToPx() }
+    Popup(
+        popupPositionProvider = remember(gap) { AboveEnd(gap) },
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        DoseMenu(scheduled = scheduled, now = at, onChoice = { choice ->
+            onDismiss()
+            onChoice(choice)
+        })
     }
 }
 
@@ -271,6 +275,33 @@ fun DoseOutcomeBadge(state: DoseState, takenAt: LocalTime?, modifier: Modifier =
         }
         DoseState.Late, DoseState.Skipped -> OutcomeLabel(state, takenAt, modifier.height(44.dp).padding(horizontal = LauWellTheme.spacing.xs))
         DoseState.NotTaken -> Unit
+    }
+}
+
+/**
+ * A recorded dose on a Today row: its [DoseOutcomeBadge], which opens the record menu again when tapped, to change
+ * it (a late time, a skip that was a take); the new choice replaces the recording.
+ */
+@Composable
+fun RecordedDose(
+    medicationName: String,
+    scheduled: LocalDateTime,
+    state: DoseState,
+    takenAt: LocalTime?,
+    onChoice: (DoseChoice) -> Unit,
+    modifier: Modifier = Modifier,
+    now: () -> LocalDateTime = LocalDateTime::now,
+) {
+    var menuAt by remember { mutableStateOf<LocalDateTime?>(null) }
+    Box(
+        modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(onClickLabel = "Change $medicationName's recording", role = Role.Button) { menuAt = now() },
+        contentAlignment = Alignment.Center,
+    ) {
+        DoseOutcomeBadge(state, takenAt)
+        menuAt?.let { at -> DoseMenuPopup(scheduled, at, onDismiss = { menuAt = null }, onChoice = onChoice) }
     }
 }
 

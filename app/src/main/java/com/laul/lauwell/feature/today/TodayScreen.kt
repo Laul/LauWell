@@ -46,17 +46,19 @@ import java.time.format.DateTimeFormatter
  * Today, the home tab: the header (date, greeting, search and the gear that opens Settings), the
  * quick-log chips (each opens its entry sheet) and the pinned metrics, each opening its detail
  * ([onOpenMetric]). On a phone: chips, then pinned tiles. On a wide window (the Fold open): the
- * dashboard of design v03 18a, the same metrics as widgets. Medications, the symptom check and
+ * dashboard of design v03 18a, the same metrics as widgets. Then the Medications section (the take due, each dose
+ * recorded from its row; hidden when nothing is due today), under the dashboard on the Fold. The symptom check and
  * upcoming appointments come later.
  */
 @Composable
 fun TodayScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) {
     val viewModel = appViewModel {
-        TodayViewModel(toggleRepository, pinnedMetrics, dailySummaries, healthSync, Clock.systemDefaultZone())
+        TodayViewModel(toggleRepository, pinnedMetrics, dailySummaries, healthSync, medicationRepository, Clock.systemDefaultZone())
     }
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
     val summaries by viewModel.summaries.collectAsStateWithLifecycle()
     val quickLog by viewModel.quickLog.collectAsStateWithLifecycle()
+    val take by viewModel.take.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.sync() }
     val now = remember { LocalDateTime.now() }
     var logging by remember { mutableStateOf<MetricDefinition?>(null) }
@@ -72,6 +74,7 @@ fun TodayScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) {
                 if (quickLog.isNotEmpty()) QuickLogRow(quickLog, onLog = { logging = it })
                 pinned?.takeIf { it.isNotEmpty() }?.let { metrics -> PinnedGrid(metrics, summaryOf, onOpenMetric) }
             }
+            take?.let { MedicationsSection(it, onChoice = viewModel::record, onAnotherTime = viewModel::recordAt) }
         }
     }
     LogEntrySheet(metric = logging, onDismiss = { logging = null })
