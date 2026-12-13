@@ -190,14 +190,15 @@ the ATC in `atc_code`. A table of codes only if a third system (RxNorm…) is ev
 Database: one row per marketed human drug (a DIN), filled by `backend/db/import-drugs.js` from the monthly extract
 (`allfiles.zip`), which replaces the whole table in one transaction (`npm run import:drugs:neon`, by hand). Not personal:
 no `user_id`, no row-level security, not synced to the phone; `lauwell_api` can only read it. The add flow searches it
-through `POST /drugs/search`, grouped by ingredients + strength + dosage form + route; a pick copies the facts onto the
+through `POST /drugs/search`, one result per ingredients + strength + dosage form + route + brand (so nearly always one
+product, with its DIN); digits alone search the DIN. A pick copies the facts, brand and DIN included, onto the
 user's own `medication` row (`source = lookup`), so a later import never changes a saved medication.
 
 | Column | Type | Key | Meaning |
 |---|---|---|---|
 | drug_code | integer | PK | Health Canada's product id |
 | din | text | | drug identification number (8 digits); copied to `medication.reference_code` when a pick is one product |
-| brand | text | | as Health Canada writes it ("PANTOLOC"); searched, not shown |
+| brand | text | | as Health Canada writes it ("PANTOLOC"); searched, and shown in normal case ("Pantoloc") |
 | ingredients | text | | display names, sorted: "Pantoprazole", "Amoxicillin / Clavulanic acid" |
 | strength | text | | "40 mg", "875 mg / 125 mg", "250 mg/5 mL" |
 | dosage_form | text | | Health Canada's form, shown in the results only ("Tablet, delayed release") |

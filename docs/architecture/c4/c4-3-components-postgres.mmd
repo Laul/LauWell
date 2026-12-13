@@ -6,6 +6,7 @@
 %% its `detail` in push and pull.
 %% Updated 2026-12-10 (Medication: drug lookup): drug_product (0006), our copy of Health Canada's Drug Product Database,
 %% filled by db/import-drugs.js and searched by POST /drugs/search.
+%% Updated 2026-12-12: one search result per brand (with its DIN); digits search the DIN.
 flowchart TB
   classDef app fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
   classDef store fill:#dbe8f5,stroke:#4b78a8,color:#16191C
@@ -22,7 +23,7 @@ flowchart TB
     MAP["<b>Request session</b><br/>one transaction per request as lauwell_api;<br/>app.begin_request maps the uid to users.id"]:::cloud
     WRITE["<b>Push</b><br/>upserts records with values, links<br/>and detail row (course, dose),<br/>latest edit wins, deletion final;<br/>each change accepted or refused with a reason"]:::cloud
     FEED["<b>Pull</b><br/>records and things with change_seq<br/>above the last one the phone saw, paged"]:::cloud
-    SEARCH["<b>Drug search</b><br/>POST /drugs/search: marketed drugs<br/>grouped by ingredient + strength + form,<br/>form mapped to the add flow's 12"]:::cloud
+    SEARCH["<b>Drug search</b><br/>POST /drugs/search: marketed drugs,<br/>one per brand + strength + form (with its DIN),<br/>or by DIN; form mapped to the add flow's 12"]:::cloud
     RWRITE["<b>Readings writer</b><br/>upsert on the Health Connect record_id"]:::planned
   end
 
