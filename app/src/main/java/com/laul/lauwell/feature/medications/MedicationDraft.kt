@@ -175,6 +175,7 @@ data class MedicationDraft(
                 activeIngredient = it.activeIngredient,
                 atcCode = it.atcCode,
                 referenceCode = it.din,
+                brand = it.brand,
                 lookedUpAt = it.lookedUpAt,
             )
         } ?: edited
@@ -235,7 +236,7 @@ data class MedicationDraft(
                 indication = course?.indication,
                 maxPerDay = course?.maxPerDay,
                 found = medication.takeIf { it.source == ThingSource.Lookup }?.let {
-                    FoundDrug(it.route, it.activeIngredient, it.atcCode, it.referenceCode, it.lookedUpAt)
+                    FoundDrug(it.route, it.activeIngredient, it.atcCode, it.referenceCode, it.lookedUpAt, it.brand)
                 },
             )
         }
@@ -249,7 +250,7 @@ data class MedicationDraft(
                 unit = unit,
                 form = MedicationForm.fromKey(match.form) ?: MedicationForm.Other,
                 start = start,
-                found = FoundDrug(match.route, match.ingredients, match.atcCode, match.din, now),
+                found = FoundDrug(match.route, match.ingredients, match.atcCode, match.din, now, match.brand),
             )
         }
 
@@ -266,7 +267,7 @@ data class MedicationDraft(
 
 /**
  * What a Health Canada match adds to the medication (decision "Health Canada drug lookup", 2026-12-10): the route, the
- * active ingredient(s), the ATC code, the DIN when the match was one product, and when it was looked up.
+ * active ingredient(s), the ATC code, the DIN when the match was one product, when it was looked up, and the brand.
  */
 data class FoundDrug(
     val route: String?,
@@ -274,6 +275,7 @@ data class FoundDrug(
     val atcCode: String?,
     val din: String?,
     val lookedUpAt: Instant?,
+    val brand: String? = null,
 )
 
 /** The smallest step of an amount per take: half a tablet. */

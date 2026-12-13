@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { migrate } from '../db/migrations.js';
 import { buildProducts, dosageFormText, formKey, ingredientName, loadProducts, parseCsv, strengthText } from '../db/drugs.js';
 import { inRequest } from '../api/session.js';
-import { searchDrugs } from '../api/drugs.js';
+import { brandName, searchDrugs } from '../api/drugs.js';
 import { makeHandler } from '../api/handler.js';
 
 // A few products in the extract's format (CRLF, quoted, no header). drug.txt: code, category, class, DIN, brand, …
@@ -107,13 +107,22 @@ beforeEach(async () => {
 
 const search = (q) => inRequest(db, 'alice', (tx) => searchDrugs(tx, { q }));
 
-test('one result per ingredient + strength + form + route, the most common first', async () => {
+test('one result per brand, the most common ingredient + strength + form first', async () => {
   const { results } = await search('pantoprazole');
+  const tablet = { ingredients: 'Pantoprazole', strength: '40 mg', form: 'tablet', route: 'oral', atc_code: 'A02BC02', products: 1 };
   assert.deepEqual(results, [
-    { ingredients: 'Pantoprazole', strength: '40 mg', dosage_form: 'Tablet, delayed release', form: 'tablet', route: 'oral', atc_code: 'A02BC02', products: 2, din: null },
-    { ingredients: 'Pantoprazole', strength: '40 mg', dosage_form: 'Tablet, enteric coated', form: 'tablet', route: 'oral', atc_code: 'A02BC02', products: 1, din: '02229453' },
-    { ingredients: 'Pantoprazole', strength: '40 mg/vial', dosage_form: 'Powder for solution', form: 'injection', route: 'intravenous', atc_code: null, products: 1, din: '02229454' },
+    { ...tablet, dosage_form: 'Tablet, delayed release', brand: 'Pms-Pantoprazole', din: '02291665', atc_code: null },
+    { ...tablet, dosage_form: 'Tablet, delayed release', brand: 'Teva-Pantoprazole', din: '02285479' },
+    { ...tablet, dosage_form: 'Tablet, enteric coated', brand: 'Pantoloc', din: '02229453' },
+    { ingredients: 'Pantoprazole', strength: '40 mg/vial', dosage_form: 'Powder for solution', form: 'injection', route: 'intravenous', atc_code: null, products: 1, brand: 'Pantoprazole For Injection', din: '02229454' },
   ]);
+});
+
+test('brands read in normal case', () => {
+  assert.equal(brandName('TEVA-PANTOPRAZOLE'), 'Teva-Pantoprazole');
+  assert.equal(brandName('GRAVOL'), 'Gravol');
+  assert.equal(brandName('APO-AMOXI CLAV'), 'Apo-Amoxi Clav');
+  assert.equal(brandName(null), null);
 });
 
 test('a brand finds its ingredient; words must start a word; too short finds nothing', async () => {
@@ -127,7 +136,7 @@ test('a brand finds its ingredient; words must start a word; too short finds not
 
 test('digits search the DIN, one result per product', async () => {
   assert.deepEqual((await search('02229453')).results, [
-    { ingredients: 'Pantoprazole', strength: '40 mg', dosage_form: 'Tablet, enteric coated', form: 'tablet', route: 'oral', atc_code: 'A02BC02', products: 1, din: '02229453' },
+    { ingredients: 'Pantoprazole', strength: '40 mg', dosage_form: 'Tablet, enteric coated', form: 'tablet', route: 'oral', brand: 'Pantoloc', atc_code: 'A02BC02', products: 1, din: '02229453' },
   ]);
   assert.deepEqual((await search('2229453')).results.map((r) => r.din), ['02229453'], 'leading zeros may be left out');
   assert.deepEqual((await search('022294')).results.map((r) => r.din), ['02229453', '02229454'], 'a DIN prefix finds each product');

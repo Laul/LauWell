@@ -231,7 +231,7 @@ private fun StepFind(
     )
 }
 
-/** Step 1's Health Canada section: "Health Canada · 3 matches", then a row per ingredient + strength + form. */
+/** Step 1's Health Canada section: "Health Canada · 3 matches", then a row per product, its brand at the end. */
 @Composable
 private fun HealthCanada(found: Found, onPick: (DrugMatch) -> Unit) {
     when (found) {
@@ -251,7 +251,7 @@ private fun HealthCanada(found: Found, onPick: (DrugMatch) -> Unit) {
     }
 }
 
-/** A Health Canada result: the form's icon, name and strength, then Health Canada's form and the route. */
+/** A Health Canada result: the form's icon, name, strength and brand, then Health Canada's form, the route and the DIN. */
 @Composable
 private fun FoundRow(match: DrugMatch, onClick: () -> Unit, divider: Boolean) {
     val colors = LauWellTheme.colors
@@ -270,7 +270,7 @@ private fun FoundRow(match: DrugMatch, onClick: () -> Unit, divider: Boolean) {
     ) {
         PillTile(PillLook(MedicationForm.fromKey(match.form) ?: MedicationForm.Other))
         Column(Modifier.weight(1f)) {
-            NameAndStrength(match.ingredients, match.strength)
+            NameAndStrength(match.ingredients, match.strength, brand = match.brand)
             BasicText(
                 listOfNotNull(match.dosageForm, match.route, match.din?.let { "DIN $it" }).filter { it.isNotBlank() }.joinToString(" · "),
                 style = type.caption.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
@@ -470,8 +470,9 @@ private fun EditableFields(
 }
 
 /**
- * Name, strength and form from Health Canada (flow A v3 boards 1-2): read only, each with a lock. A lock opens the
- * note under the name: why, and "Choose another medication" (a new medication only: back to the search).
+ * Name, strength and form from Health Canada (flow A v3 boards 1-2), then the brand and the DIN when known: read only,
+ * each with a lock. A lock opens the note under the name: why, and "Choose another medication" (a new medication
+ * only: back to the search).
  */
 @Composable
 private fun LockedFields(draft: MedicationDraft, canChooseAnother: Boolean, onChooseAnother: () -> Unit) {
@@ -489,6 +490,25 @@ private fun LockedFields(draft: MedicationDraft, canChooseAnother: Boolean, onCh
         Column(Modifier.weight(1f)) {
             FieldLabel("Form")
             LockedField(draft.form?.label.orEmpty(), look = draft.look, onLock = { why = !why })
+        }
+    }
+    val brand = draft.found?.brand?.takeIf { it.isNotBlank() }
+    // The DIN only when the match is one product (a brand may come in a few packagings, each with its own).
+    val din = draft.found?.din
+    if (brand != null || din != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (brand != null) {
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Brand")
+                    LockedField(brand, onLock = { why = !why })
+                }
+            }
+            if (din != null) {
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("DIN")
+                    LockedField(din, mono = true, onLock = { why = !why })
+                }
+            }
         }
     }
 }
@@ -537,7 +557,7 @@ private fun LockNote(canChooseAnother: Boolean, onChooseAnother: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs),
     ) {
         BasicText(
-            "Matched to the Health Canada record. Name, strength and form can’t be edited.",
+            "Matched to the Health Canada record. Name, strength, form, brand and DIN can’t be edited.",
             style = LauWellTheme.typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.ink),
         )
         if (canChooseAnother) StrokeButton("Choose another medication", onClick = onChooseAnother)
@@ -989,9 +1009,9 @@ private fun FormPreview(step: Int, draft: MedicationDraft) {
 }
 
 private val SampleMatches = listOf(
-    DrugMatch("Pantoprazole", "40 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", null, 25),
-    DrugMatch("Pantoprazole", "20 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", null, 7),
-    DrugMatch("Pantoprazole", "40 mg/vial", "Powder for solution", "injection", "intravenous", null, null, 5),
+    DrugMatch("Pantoprazole", "40 mg", "Tablet, enteric coated", "tablet", "oral", "A02BC02", "02229453", 1, "Pantoloc"),
+    DrugMatch("Pantoprazole", "40 mg", "Tablet, delayed release", "tablet", "oral", "A02BC02", "02285479", 1, "Teva-Pantoprazole"),
+    DrugMatch("Pantoprazole", "40 mg/vial", "Powder for solution", "injection", "intravenous", null, "02229454", 1, "Pantoprazole For Injection"),
 )
 
 private val typedIncomplete = MedicationDraft(name = "Calcium", start = LocalDate.of(2026, 12, 5))

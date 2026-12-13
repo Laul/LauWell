@@ -160,6 +160,13 @@ private fun DetailContent(
                     strengthLine(detail.medication, current).takeIf { it.isNotEmpty() }?.let {
                         BasicText(it, style = type.metricSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.ink2))
                     }
+                    // "Pantoloc · DIN 02229453": the brand and DIN, when the medication came from Health Canada.
+                    listOfNotNull(
+                        detail.medication.brand?.takeIf { it.isNotBlank() },
+                        detail.medication.referenceCode?.takeIf { it.isNotBlank() }?.let { "DIN $it" },
+                    ).takeIf { it.isNotEmpty() }?.let {
+                        BasicText(it.joinToString(" · "), style = type.metricSmall.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2))
+                    }
                 }
             }
             if (current != null) {

@@ -65,6 +65,7 @@ class HttpSyncApi(
                 atcCode = r.optStringOrNull("atc_code"),
                 din = r.optStringOrNull("din"),
                 products = r.optInt("products", 1),
+                brand = r.optStringOrNull("brand"),
             )
         }
     }

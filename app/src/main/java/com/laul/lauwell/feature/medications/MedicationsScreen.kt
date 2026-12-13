@@ -186,9 +186,9 @@ internal fun MedicationRow(
     }
 }
 
-/** "Pantoprazole  40 mg": the name, then the strength in Mono `ink2`, on one baseline. */
+/** "Pantoprazole  40 mg  [Pantoloc]": the name, then the strength in Mono `ink2`, then the [brand], on one baseline. */
 @Composable
-internal fun NameAndStrength(name: String, strength: String?, dimmed: Boolean = false, size: Int = 16) {
+internal fun NameAndStrength(name: String, strength: String?, dimmed: Boolean = false, size: Int = 16, brand: String? = null) {
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     Row(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
@@ -201,6 +201,15 @@ internal fun NameAndStrength(name: String, strength: String?, dimmed: Boolean = 
         )
         strength?.takeIf { it.isNotBlank() }?.let {
             BasicText(it, style = type.metricSmall.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2), maxLines = 1, modifier = Modifier.alignByBaseline())
+        }
+        brand?.takeIf { it.isNotBlank() }?.let {
+            BasicText(
+                "[$it]",
+                style = type.body.copy(fontSize = 13.sp, lineHeight = 18.sp, color = colors.ink2),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+            )
         }
     }
 }
