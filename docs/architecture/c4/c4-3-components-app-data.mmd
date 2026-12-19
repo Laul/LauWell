@@ -16,6 +16,9 @@
 %% scheduled doses computed from the courses (planDays), never stored.
 %% Built 2026-11-18 (Form engine, M10): each loggable metric names an entry template in the registry (severity 0-10,
 %% faces, number fields); one form draws it for the quick-log sheet and, planned, the Add records screen.
+%% Built 2026-12-13 (Reminder engine): one engine for every reminder kind; each feature plugs in a ReminderSource
+%% (medication doses next, planned). Exact alarms (AlarmManager), one notification channel per kind, "Later" (15 min)
+%% handled by the engine; planned again on app start, each source change, after each alarm, every 12 h and after a restart.
 %% Solid = built, dashed = planned, amber = built and being removed.
 flowchart LR
   classDef shell fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
@@ -30,6 +33,7 @@ flowchart LR
   EROOM[("Room database<br/>daily_summary_value, sync_state;<br/>record, record_value, record_link,<br/>outbox, thing_outbox, sync_cursor;<br/>care_facility, care_provider, supplier;<br/>medication, medication_course, dose_taken.<br/>Planned: raw readings")]:::ext
   EAPI["Sync API<br/>Firebase Cloud Function, us-east5,<br/>checks the Firebase ID token"]:::ext
   EPG[("Neon Postgres<br/>source of truth")]:::ext
+  EALARM["Android AlarmManager<br/>and notifications"]:::ext
 
   subgraph TRIG["What starts a sync"]
     direction TB
@@ -60,6 +64,13 @@ flowchart LR
   subgraph OUTSYNC["Sync to Postgres (M9)"]
     direction TB
     OUTB["<b>EntrySync + EntrySyncWorker</b><br/>WorkManager, when online: sends<br/>the outboxes (things, then entries),<br/>pulls changes, safe to repeat. Readings: planned"]:::data
+  end
+
+  subgraph REMIND["Reminders"]
+    direction TB
+    REME["<b>ReminderEngine</b><br/>plans the next 48 h as exact<br/>alarms, shows a reminder if its<br/>source still wants it, Later = 15 min"]:::dom
+    REMR["<b>ReminderReceiver + ReminderPlanWorker</b><br/>alarm, button, restart, time change;<br/>WorkManager re-plan every 12 h"]:::data
+    REMS["<b>Dose reminders</b><br/>planned: a ReminderSource<br/>on the day's doses"]:::planned
   end
 
   subgraph READ["One read path for screens"]
@@ -97,6 +108,13 @@ flowchart LR
   OUTB -->|"POST /push, /pull"| EAPI
   EAPI --> EPG
 
+  APPL -->|"plan"| REME
+  REMR <-->|"fire, act, plan"| REME
+  REME <-->|"set alarms, notify"| EALARM
+  EALARM -->|"alarm, button"| REMR
+  REMS -.->|"reminders, Taken"| REME
+  REMS -.->|"doses"| MEDR
+
   STOREC -->|"summaries"| DSRC
   RECR -->|"measurements"| DSRC
   HIST -->|"older days"| HCS
@@ -111,3 +129,4 @@ flowchart LR
   style ENTERED fill:none,stroke:#4f8a5c,stroke-dasharray:2 3
   style OUTSYNC fill:none,stroke:#8a939b,stroke-dasharray:2 3
   style READ fill:none,stroke:#a88b2e,stroke-dasharray:2 3
+  style REMIND fill:none,stroke:#a88b2e,stroke-dasharray:2 3

@@ -7,10 +7,12 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.work.Configuration
 import com.laul.lauwell.core.di.AppContainer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
@@ -36,12 +38,19 @@ class LauWellApplication : Application(), Configuration.Provider {
             container.authRepository.session.map { it?.uid }.distinctUntilChanged().drop(1).filterNotNull()
                 .collect { container.entrySyncSchedule.request() }
         }
+        // Reminders: planned again whenever a source's data changes (a dose taken, a schedule edited), and every few
+        // hours by a worker, so the alarms of the next two days are always set.
+        container.keepRemindersPlanned()
+        ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.Default) {
+            container.reminderEngine.allSources.map { it.changes }.merge().collect { container.reminderEngine.plan() }
+        }
         // Each time the app comes to the foreground (not when only a worker started the process).
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 owner.lifecycleScope.launch { container.backgroundSync.onForeground() }
                 // What you logged: sent and fetched once online (EntrySync, which skips when signed out).
                 container.entrySyncSchedule.request()
+                owner.lifecycleScope.launch(Dispatchers.Default) { container.reminderEngine.plan() }
             }
         })
     }

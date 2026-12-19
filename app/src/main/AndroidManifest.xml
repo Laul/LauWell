@@ -17,6 +17,15 @@
     <!-- Reads while no screen is open: the periodic sync (HealthConnectPermissions.BackgroundPermission). -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
+    <!--
+        Reminders (core.reminder): notifications (asked at runtime on Android 13+, when reminders are first turned
+        on), alarms on the minute ("Alarms & reminders", allowed by the user in the phone's settings on Android 14+;
+        without it reminders come a few minutes late), and planning again after a restart.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Android 13 and below: Health Connect is an app, which LauWell must be able to see. -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -91,6 +100,22 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+
+        <!--
+            Reminders: alarms and notification buttons (our own PendingIntents), and the system events that drop or
+            move alarms, after which everything is planned again (ReminderReceiver). Not exported.
+        -->
+        <receiver
+            android:name=".core.reminder.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

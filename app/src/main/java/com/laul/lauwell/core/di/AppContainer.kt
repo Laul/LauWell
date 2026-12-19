@@ -30,6 +30,13 @@ import com.laul.lauwell.core.data.RoomRecordRepository
 import com.laul.lauwell.core.medication.MedicationRepository
 import com.laul.lauwell.core.data.RoomResourceRepository
 import com.laul.lauwell.core.record.RecordRepository
+import com.laul.lauwell.core.reminder.AlarmManagerReminderAlarms
+import com.laul.lauwell.core.reminder.NotificationReminderNotifier
+import com.laul.lauwell.core.reminder.PreferencesScheduledReminders
+import com.laul.lauwell.core.reminder.ReminderEngine
+import com.laul.lauwell.core.reminder.ReminderPlanWorker
+import com.laul.lauwell.core.reminder.ReminderPlanWorkerFactory
+import com.laul.lauwell.core.reminder.ReminderSource
 import com.laul.lauwell.core.thing.ResourceRepository
 import com.laul.lauwell.core.summary.DailySummarySource
 import com.laul.lauwell.core.summary.DayHistory
@@ -164,9 +171,27 @@ class AppContainer(context: Context) {
 
     val entrySyncSchedule: EntrySyncSchedule by lazy { WorkManagerEntrySyncSchedule(workManager) }
 
+    /**
+     * The reminder engine, shared by every kind of reminder: each feature adds its [ReminderSource] here (medication
+     * doses next, then appliance changes and appointments). None yet.
+     */
+    val reminderEngine: ReminderEngine by lazy {
+        ReminderEngine(
+            sources = emptyList<ReminderSource>(),
+            alarms = AlarmManagerReminderAlarms(appContext),
+            notifier = NotificationReminderNotifier(appContext),
+            scheduled = PreferencesScheduledReminders(appContext),
+            clock = Clock.systemUTC(),
+        )
+    }
+
+    /** Keeps the reminders' periodic re-plan queued ([ReminderPlanWorker]). */
+    fun keepRemindersPlanned() = ReminderPlanWorker.keepScheduled(workManager)
+
     /** Lets WorkManager build our workers; their dependencies are only built when a worker runs. */
     val workerFactory: WorkerFactory = DelegatingWorkerFactory().apply {
         addFactory(HealthSyncWorkerFactory { backgroundSync })
         addFactory(EntrySyncWorkerFactory { entrySync })
+        addFactory(ReminderPlanWorkerFactory { reminderEngine })
     }
 }
