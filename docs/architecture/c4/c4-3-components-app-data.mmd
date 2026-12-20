@@ -19,6 +19,7 @@
 %% Built 2026-12-13 (Reminder engine): one engine for every reminder kind; each feature plugs in a ReminderSource
 %% (medication doses next, planned). Exact alarms (AlarmManager), one notification channel per kind, "Later" (15 min)
 %% handled by the engine; planned again on app start, each source change, after each alarm, every 12 h and after a restart.
+%% Built 2026-12-18 (Medication: dose reminders): DoseReminders, the first source; switched on in Settings.
 %% Solid = built, dashed = planned, amber = built and being removed.
 flowchart LR
   classDef shell fill:#2f3d4a,stroke:#9fb2c4,color:#ffffff
@@ -70,7 +71,7 @@ flowchart LR
     direction TB
     REME["<b>ReminderEngine</b><br/>plans the next 48 h as exact<br/>alarms, shows a reminder if its<br/>source still wants it, Later = 15 min"]:::dom
     REMR["<b>ReminderReceiver + ReminderPlanWorker</b><br/>alarm, button, restart, time change;<br/>WorkManager re-plan every 12 h"]:::data
-    REMS["<b>Dose reminders</b><br/>planned: a ReminderSource<br/>on the day's doses"]:::planned
+    REMS["<b>DoseReminders</b><br/>one reminder per take (doses still<br/>open at a time), while switched on<br/>in Settings; Taken records them"]:::data
   end
 
   subgraph READ["One read path for screens"]
@@ -112,8 +113,8 @@ flowchart LR
   REMR <-->|"fire, act, plan"| REME
   REME <-->|"set alarms, notify"| EALARM
   EALARM -->|"alarm, button"| REMR
-  REMS -.->|"reminders, Taken"| REME
-  REMS -.->|"doses"| MEDR
+  REMS -->|"reminders, Taken"| REME
+  REMS -->|"doses, record"| MEDR
 
   STOREC -->|"summaries"| DSRC
   RECR -->|"measurements"| DSRC

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -61,5 +62,37 @@ fun LinkRow(
             )
         }
         if (onClick != null) LauWellIcon(actionIcon, contentDescription = null, tint = colors.ink2, size = 18.dp)
+    }
+}
+
+/**
+ * A [LinkRow] with a [Switch] in place of the chevron (Settings: dose reminders). The whole row toggles, so the
+ * touch target is the row and TalkBack reads it as one switch.
+ */
+@Composable
+fun SwitchRow(
+    @DrawableRes icon: Int,
+    label: String,
+    detail: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LauWellTheme.colors
+    val type = LauWellTheme.typography
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm),
+    ) {
+        LauWellIcon(icon = icon, contentDescription = null, tint = colors.ink2, size = 20.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            BasicText(text = label, style = type.item.copy(color = colors.ink), maxLines = 1)
+            BasicText(text = detail, style = type.caption.copy(color = colors.ink2), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Switch(checked = checked)
     }
 }

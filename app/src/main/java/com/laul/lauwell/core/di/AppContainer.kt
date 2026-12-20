@@ -36,7 +36,11 @@ import com.laul.lauwell.core.reminder.PreferencesScheduledReminders
 import com.laul.lauwell.core.reminder.ReminderEngine
 import com.laul.lauwell.core.reminder.ReminderPlanWorker
 import com.laul.lauwell.core.reminder.ReminderPlanWorkerFactory
+import com.laul.lauwell.core.reminder.ReminderPermissions
 import com.laul.lauwell.core.reminder.ReminderSource
+import com.laul.lauwell.core.medication.DoseReminders
+import com.laul.lauwell.core.settings.DataStoreReminderPreferences
+import com.laul.lauwell.core.settings.ReminderPreferences
 import com.laul.lauwell.core.thing.ResourceRepository
 import com.laul.lauwell.core.summary.DailySummarySource
 import com.laul.lauwell.core.summary.DayHistory
@@ -173,17 +177,28 @@ class AppContainer(context: Context) {
 
     /**
      * The reminder engine, shared by every kind of reminder: each feature adds its [ReminderSource] here (medication
-     * doses next, then appliance changes and appointments). None yet.
+     * doses now, appliance changes and appointments later).
      */
     val reminderEngine: ReminderEngine by lazy {
         ReminderEngine(
-            sources = emptyList<ReminderSource>(),
+            sources = listOf<ReminderSource>(
+                DoseReminders(medicationRepository, reminderPreferences, Clock.systemDefaultZone()),
+            ),
             alarms = AlarmManagerReminderAlarms(appContext),
             notifier = NotificationReminderNotifier(appContext),
             scheduled = PreferencesScheduledReminders(appContext),
             clock = Clock.systemUTC(),
         )
     }
+
+    /** Which reminders are on (Settings). */
+    val reminderPreferences: ReminderPreferences by lazy { DataStoreReminderPreferences(settingsDataStore) }
+
+    /** Notifications allowed for LauWell (Android 13+ permission, and not switched off): read again on each resume. */
+    fun canNotify(): Boolean = ReminderPermissions.canNotify(appContext)
+
+    /** Alarms on the minute allowed ("Alarms & reminders"). */
+    fun canAlarmExactly(): Boolean = ReminderPermissions.canAlarmExactly(appContext)
 
     /** Keeps the reminders' periodic re-plan queued ([ReminderPlanWorker]). */
     fun keepRemindersPlanned() = ReminderPlanWorker.keepScheduled(workManager)

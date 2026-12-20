@@ -11,6 +11,7 @@ import com.laul.lauwell.core.healthconnect.HealthDataSource
 import com.laul.lauwell.core.healthconnect.SummaryStore
 import com.laul.lauwell.core.healthconnect.readPermissions
 import com.laul.lauwell.core.settings.DisplayPreferences
+import com.laul.lauwell.core.settings.ReminderPreferences
 import com.laul.lauwell.core.settings.ThemeMode
 import com.laul.lauwell.core.sync.EntrySync
 import com.laul.lauwell.core.sync.EntrySyncSchedule
@@ -55,6 +56,10 @@ data class SettingsState(
     val syncActivity: SyncActivity = SyncActivity.Idle,
     /** Set while signing out would lose this many changes not on the server yet: ask first. */
     val unsentOnSignOut: Int? = null,
+    /** Dose reminders switched on (null while reading), and what the phone allows them. */
+    val doseReminders: Boolean? = null,
+    val canNotify: Boolean = true,
+    val canAlarmExactly: Boolean = true,
 )
 
 /**
@@ -70,7 +75,13 @@ class SettingsViewModel(
     private val store: SummaryStore,
     private val entrySync: EntrySync,
     private val entrySyncSchedule: EntrySyncSchedule,
+    private val reminderPreferences: ReminderPreferences,
+    private val canNotify: () -> Boolean,
+    private val canAlarmExactly: () -> Boolean,
 ) : ViewModel() {
+
+    /** What the phone allows reminders: notifications, alarms on the minute. Read again on each resume. */
+    private val reminderPermissions = MutableStateFlow(canNotify() to canAlarmExactly())
 
     private val healthConnect = MutableStateFlow<HealthConnectStatus?>(null)
 
@@ -89,13 +100,17 @@ class SettingsViewModel(
         authRepository.session,
         entrySync.status(),
         entrySyncSchedule.activity(),
-        unsentOnSignOut,
-    ) { (status, syncedAt, theme, metrics), session, entries, activity, unsent ->
-        SettingsState(status, syncedAt, theme, metrics.size, session?.email, entries, activity, unsent)
+        combine(unsentOnSignOut, reminderPreferences.doseReminders, reminderPermissions, ::Triple),
+    ) { (status, syncedAt, theme, metrics), session, entries, activity, (unsent, doses, permissions) ->
+        SettingsState(
+            status, syncedAt, theme, metrics.size, session?.email, entries, activity, unsent,
+            doses, permissions.first, permissions.second,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
     /** Re-reads Health Connect's availability and grants: on start, and each time the screen resumes. */
     fun refresh() {
+        reminderPermissions.value = canNotify() to canAlarmExactly()
         viewModelScope.launch {
             healthConnect.value = when (source.availability()) {
                 HealthConnectAvailability.Unavailable -> HealthConnectStatus.Unavailable(updateRequired = false)
@@ -111,6 +126,12 @@ class SettingsViewModel(
 
     /** The LauWell sync row: send and fetch your entries now (or as soon as the phone is online). */
     fun syncNow() = entrySyncSchedule.request()
+
+    /** Dose reminders on or off; the screen asks for the notification permission before turning them on. */
+    fun setDoseReminders(on: Boolean) {
+        reminderPermissions.value = canNotify() to canAlarmExactly()
+        viewModelScope.launch { reminderPreferences.setDoseReminders(on) }
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { displayPreferences.setThemeMode(mode) }

@@ -1,5 +1,9 @@
 package com.laul.lauwell.feature.settings
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +16,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.laul.lauwell.core.reminder.ReminderPermissions
+import com.laul.lauwell.core.ui.components.SwitchRow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +51,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHealthConnect: () -> Unit) {
     val viewModel = appViewModel {
         SettingsViewModel(
             authRepository, displayPreferences, toggleRepository, healthDataSource, summaryStore, entrySync, entrySyncSchedule,
+            reminderPreferences, ::canNotify, ::canAlarmExactly,
         )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -73,8 +81,16 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHealthConnect: () -> Unit) {
                     PanelDivider()
                     LinkRow(R.drawable.ic_straighten, "Units", "Metric · kg, cm, mmol/L", onClick = {}, enabled = false)
                     PanelDivider()
-                    LinkRow(R.drawable.ic_notifications, "Notifications", "None yet", onClick = {}, enabled = false)
-                    PanelDivider()
+                    state.doseReminders?.let { on ->
+                        DoseReminderRows(
+                            on = on,
+                            canNotify = state.canNotify,
+                            canAlarmExactly = state.canAlarmExactly,
+                            onChange = viewModel::setDoseReminders,
+                            onPermissionAnswered = viewModel::refresh,
+                        )
+                        PanelDivider()
+                    }
                     LinkRow(R.drawable.ic_download, "Export & delete data", "CSV / PDF, later", onClick = {}, enabled = false)
                 }
             }
@@ -122,6 +138,56 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHealthConnect: () -> Unit) {
         }
     }
     SignOutWarning(unsent = state.unsentOnSignOut, onStay = viewModel::staySignedIn, onSignOut = viewModel::signOutAnyway)
+}
+
+/**
+ * The dose reminders switch (until Settings › Notifications exists). Turning it on asks for the notification
+ * permission (Android 13+). While on, a row says what the phone still blocks: notifications switched off for
+ * LauWell, or "Alarms & reminders" not allowed (then reminders come a few minutes late); each opens its system page.
+ */
+@Composable
+private fun DoseReminderRows(
+    on: Boolean,
+    canNotify: Boolean,
+    canAlarmExactly: Boolean,
+    onChange: (Boolean) -> Unit,
+    onPermissionAnswered: () -> Unit,
+) {
+    val context = LocalContext.current
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onPermissionAnswered() }
+    SwitchRow(
+        icon = R.drawable.ic_notifications,
+        label = "Dose reminders",
+        detail = if (on) "At each dose time · Taken or Later" else "Off",
+        checked = on,
+        onCheckedChange = { turnOn ->
+            onChange(turnOn)
+            val permission = ReminderPermissions.notificationPermission
+            if (turnOn && permission != null && !canNotify) askNotifications.launch(permission)
+        },
+    )
+    if (on && !canNotify) {
+        PanelDivider()
+        LinkRow(
+            icon = R.drawable.ic_notifications,
+            label = "Allow notifications",
+            detail = "Reminders can't show until LauWell may notify",
+            onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            },
+        )
+    }
+    if (on && !canAlarmExactly) {
+        PanelDivider()
+        LinkRow(
+            icon = R.drawable.ic_schedule,
+            label = "Alarms & reminders",
+            detail = "Allow it so reminders come on the minute",
+            onClick = { ReminderPermissions.exactAlarmSettings(context)?.let(context::startActivity) },
+        )
+    }
 }
 
 /**
