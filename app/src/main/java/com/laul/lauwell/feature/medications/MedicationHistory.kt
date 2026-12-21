@@ -28,9 +28,10 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 // Care › Medications › History (design board 9, the v2-B2 day timeline; Notion task "Care > Medications: History").
-// Reads the dose log only. Decisions: "Medication screens" (2026-12-05) and "Recording a dose" (2026-12-19): "Log it"
-// opens the same record menu as Today; a recorded dose is not changed from here for now; as-needed takes show only
-// once taken, at their time among the scheduled doses.
+// Reads and writes the dose log only. Decisions: "Medication screens" (2026-12-05) and "Recording a dose" (2026-12-19);
+// design update of 2026-12-20 (docs/designs/medication-history-v1.html): every due dose has check / clock / three dots,
+// and a recorded one its outcome and the three dots (Another time, Skip, Reset); as-needed takes show only once taken,
+// at their time among the scheduled doses.
 
 /** One row of a History day: a scheduled dose, or an as-needed take. */
 sealed interface HistoryRow {
@@ -80,9 +81,19 @@ fun historyDays(days: List<MedicationDay>, today: LocalDate): List<HistoryDay> =
         }
         .filter { it.rows.isNotEmpty() }
 
-/** "Log it" shows on a dose not recorded once its window has opened (from [DoseWindow] before); not on later ones. */
-fun canLog(slot: DoseSlot, now: LocalDateTime): Boolean =
-    slot.taken == null && !now.isBefore(slot.scheduledFor.minus(DoseWindow))
+/**
+ * The dose control shows on a recorded dose (to change or reset it), and on one not recorded once its window has
+ * opened ([DoseWindow] before); not on later ones.
+ */
+fun canRecord(slot: DoseSlot, now: LocalDateTime): Boolean =
+    slot.taken != null || !now.isBefore(slot.scheduledFor.minus(DoseWindow))
+
+/**
+ * The clock ("taken now") shows only on a dose of today (Lauranne, 2026-12-21): on a past day's dose one tap would
+ * record a take days late without the date in view. There the history icon takes its place and opens the day and time
+ * sheet.
+ */
+fun canRecordNow(slot: DoseSlot, now: LocalDateTime): Boolean = slot.scheduledFor.toLocalDate() == now.toLocalDate()
 
 /** The first day of the week holding [day] (Monday), for the week strip. */
 fun weekStart(day: LocalDate): LocalDate = day.minusDays((day.dayOfWeek.value - 1).toLong())
@@ -125,10 +136,11 @@ class MedicationHistoryViewModel(private val repository: MedicationRepository, p
         if (state.hasMore) weeks.update { it + WeeksPerPage }
     }
 
-    /** Records [choice] for [slot] ("Log it"); [DoseChoice.AnotherTime] goes through [recordAt] once picked. */
-    fun record(slot: DoseSlot, choice: DoseChoice) {
-        doseFor(slot, choice, repository.newDoseId())?.let(repository::record)
-    }
+    /**
+     * Records [choice] for [slot], replacing any earlier recording; [DoseChoice.Reset] deletes it instead.
+     * [DoseChoice.AnotherTime] goes through [recordAt] once picked.
+     */
+    fun record(slot: DoseSlot, choice: DoseChoice) = repository.recordChoice(slot, choice)
 
     /** Records [slot] taken at [at] (the "Another time" sheet). */
     fun recordAt(slot: DoseSlot, at: LocalDateTime) {

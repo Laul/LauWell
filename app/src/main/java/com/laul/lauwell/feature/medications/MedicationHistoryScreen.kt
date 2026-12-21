@@ -215,7 +215,8 @@ private fun HistoryDoseRow(item: HistoryItem.Dose, now: () -> LocalDateTime, onC
                 state = slot.state,
                 takenAt = slot.taken?.takenText(),
                 position = item.position,
-                onChoice = if (canLog(slot, now())) ({ choice -> onChoice(slot, choice) }) else null,
+                onChoice = if (canRecord(slot, now())) ({ choice -> onChoice(slot, choice) }) else null,
+                showNow = canRecordNow(slot, now()),
                 now = now,
             )
         }

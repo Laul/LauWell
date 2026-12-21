@@ -98,7 +98,7 @@ data class DoseSlot(
 
     /**
      * Still to take at [now]: nothing recorded and its window not over. Once over, it is missed (grey on History,
-     * "Log it" there); it can still be recorded.
+     * check, clock and three dots there); it can still be recorded.
      */
     fun isOpen(now: LocalDateTime): Boolean = taken == null && !now.isAfter(scheduledFor.plus(DoseWindow))
 }

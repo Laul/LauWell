@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -49,178 +48,154 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.laul.lauwell.R
-import com.laul.lauwell.core.catalog.Category
 import com.laul.lauwell.core.common.clockTime
 import com.laul.lauwell.core.common.dayClockTime
-import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.DoseState
-import com.laul.lauwell.core.medication.DoseWindow
-import com.laul.lauwell.core.medication.isInDoseWindow
+import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.ui.theme.LauWellTheme
-import java.time.Duration
 import java.time.LocalDateTime
 
-// The medication building blocks of the locked folded-phone design (decision "Medication screens", 2026-12-05;
-// `docs/designs/final-medications-folded.html`): the split check | arrow button and its menu (Today), the dose
-// outcome on a Today row, the dose dot and the day-timeline row (History). Times are 12h, as on every screen. The
-// on-time rule (DoseState, DoseWindow) is the domain's: core.medication.Doses.
+// The medication building blocks (decision "Medication screens", 2026-12-05; decision "Recording a dose", 2026-12-19,
+// updated 2026-12-20 by docs/designs/medication-history-v1.html): the dose control and its three-dots menu, the same on
+// Today and in History; the outcome words, the dose dot and the day-timeline row (History). Times are 12h, as on every
+// screen. The on-time rule (DoseState, DoseWindow) is the domain's: core.medication.Doses.
 
-/** What the user picked to record a dose: the check, or a line of the arrow's menu. */
+/** What the user picked to record a dose: a button of the [DoseControl], or a line of its menu. */
 sealed interface DoseChoice {
-    /** Taken at the scheduled time (the check inside the window, or the menu's first line). */
+    /** Taken at the scheduled time (the check). */
     data object AsScheduled : DoseChoice
 
-    /** Taken now: [at] is the time the menu showed, kept as the take's time. */
+    /** Taken now (the clock): [at] is the time it was tapped, kept as the take's time. */
     data class Now(val at: LocalDateTime) : DoseChoice
 
-    /** Taken at a time the user will pick: the caller opens the time picker. */
+    /** Taken at a time the user will pick: the caller opens [DoseTimeSheet]. */
     data object AnotherTime : DoseChoice
 
     /** Not taken, on purpose. No reason asked for now. */
     data object Skip : DoseChoice
+
+    /** Back to not recorded: the recording is deleted (only offered on a recorded dose). */
+    data object Reset : DoseChoice
 }
 
 /**
- * The split button at the end of a dose row on Today: a check, then an arrow, in one 40dp pill outlined in the
- * Treatments color. The check records the dose at its scheduled time when [now] is inside the ±1 h window, and
- * opens the menu otherwise; the arrow always opens the menu. The menu rises above the button, aligned on its end.
+ * The end of a dose row, Today and History alike. Not recorded ([DoseState.NotTaken]): check (taken as scheduled),
+ * clock (taken now) and three dots. Recorded: its outcome ([OutcomeLabel]) and the three dots. The dots open
+ * [DoseRowMenu]: Another time…, Skip, and Reset on a recorded dose.
  *
- * @param now read when the button is tapped, so the menu's "Now" line shows the current time.
+ * @param showNow false swaps the clock for the history icon, which opens the day and time sheet
+ *   ([DoseChoice.AnotherTime]): a dose of a past day, where one tap on "now" would record a take days late without
+ *   the date in view (Lauranne, 2026-12-21). Same 44dp square, so the row keeps its layout.
+ * @param now read when the clock is tapped: the take's time.
  */
 @Composable
-fun RecordDoseButton(
-    medicationName: String,
-    scheduled: LocalDateTime,
+fun DoseControl(
+    name: String,
+    state: DoseState,
+    takenAt: String?,
     onChoice: (DoseChoice) -> Unit,
     modifier: Modifier = Modifier,
+    showNow: Boolean = true,
     now: () -> LocalDateTime = LocalDateTime::now,
 ) {
     val colors = LauWellTheme.colors
-    val fg = colors.forCategory(Category.Treatments).fg
-    var menuAt by remember { mutableStateOf<LocalDateTime?>(null) }
-    val shape = RoundedCornerShape(percent = 50)
-    Box(modifier) {
-        Row(
-            Modifier
-                .height(40.dp)
-                .clip(shape)
-                .border(LauWellTheme.strokes.control, fg, shape)
-                .background(colors.surface),
-        ) {
-            SplitPart(
-                icon = R.drawable.ic_check,
-                contentDescription = "Record $medicationName",
-                tint = fg,
-                width = 42.dp,
-                iconSize = 22.dp,
-                onClick = {
-                    val at = now()
-                    if (isInDoseWindow(scheduled, at)) onChoice(DoseChoice.AsScheduled) else menuAt = at
-                },
-            )
-            Box(
-                Modifier
-                    .padding(vertical = LauWellTheme.spacing.xs)
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(fg.copy(alpha = 0.35f)),
-            )
-            SplitPart(
-                icon = R.drawable.ic_expand_more,
-                contentDescription = "More options for $medicationName",
-                tint = fg,
-                width = 30.dp,
-                iconSize = 20.dp,
-                onClick = { menuAt = now() },
-            )
+    val recorded = state != DoseState.NotTaken
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (recorded) {
+            OutcomeLabel(state, takenAt, Modifier.padding(end = 4.dp))
+        } else {
+            ControlButton(R.drawable.ic_check, "$name taken as scheduled", colors.dose.onTime) { onChoice(DoseChoice.AsScheduled) }
+            if (showNow) {
+                ControlButton(R.drawable.ic_schedule, "$name taken now", colors.ink) { onChoice(DoseChoice.Now(now())) }
+            } else {
+                ControlButton(R.drawable.ic_history, "$name taken at another time", colors.ink) { onChoice(DoseChoice.AnotherTime) }
+            }
         }
-        menuAt?.let { at -> DoseMenuPopup(scheduled, at, onDismiss = { menuAt = null }, onChoice = onChoice) }
+        MoreButton(name, recorded, skipped = state == DoseState.Skipped, onChoice)
     }
 }
 
-/** [DoseMenu] in a popup above its anchor ([AboveEnd]); closes itself once a line is picked. */
+/** A 44dp outlined square of the dose control: check or clock. */
 @Composable
-private fun DoseMenuPopup(scheduled: LocalDateTime, at: LocalDateTime, onDismiss: () -> Unit, onChoice: (DoseChoice) -> Unit) {
-    val gap = with(LocalDensity.current) { LauWellTheme.spacing.xs.roundToPx() }
-    Popup(
-        popupPositionProvider = remember(gap) { AboveEnd(gap) },
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        DoseMenu(scheduled = scheduled, now = at, onChoice = { choice ->
-            onDismiss()
-            onChoice(choice)
-        })
-    }
-}
-
-@Composable
-private fun SplitPart(
-    @DrawableRes icon: Int,
-    contentDescription: String,
-    tint: Color,
-    width: Dp,
-    iconSize: Dp,
-    onClick: () -> Unit,
-) {
+private fun ControlButton(@DrawableRes icon: Int, contentDescription: String, tint: Color, onClick: () -> Unit) {
+    val colors = LauWellTheme.colors
+    val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
-            .width(width)
-            .fillMaxHeight()
+            .size(44.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(LauWellTheme.strokes.control, colors.lineSoft, shape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        LauWellIcon(icon, contentDescription, tint, size = iconSize)
+        LauWellIcon(icon, contentDescription, tint, size = 20.dp)
+    }
+}
+
+/** The three dots: a bare 44dp target opening [DoseRowMenu] above it, end-aligned ([AboveEnd]). */
+@Composable
+private fun MoreButton(name: String, recorded: Boolean, skipped: Boolean, onChoice: (DoseChoice) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val gap = with(LocalDensity.current) { LauWellTheme.spacing.xs.roundToPx() }
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button) { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        LauWellIcon(R.drawable.ic_more_horiz, "More options for $name", LauWellTheme.colors.ink, size = 20.dp)
+        if (open) {
+            Popup(
+                popupPositionProvider = remember(gap) { AboveEnd(gap) },
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                DoseRowMenu(recorded, skipped, onChoice = { choice ->
+                    open = false
+                    onChoice(choice)
+                })
+            }
+        }
     }
 }
 
 /**
- * The record menu (design board 2), the same on Today and in History (decision "Recording a dose", 2026-12-19): at
- * the scheduled time, now with its weekday (amber outside the window: its time is kept), another time (a date and
- * a time, [DoseTimeSheet]), skip. 262dp wide, lifted on a shadow.
+ * The three-dots menu (design board "History, ⋯ menu", 2026-12-20): Another time… (the day and time sheet), Skip
+ * (ticked when the dose is [skipped]), and, on a [recorded] dose, Reset (back to not recorded). 236dp wide.
  */
 @Composable
-internal fun DoseMenu(scheduled: LocalDateTime, now: LocalDateTime, onChoice: (DoseChoice) -> Unit, modifier: Modifier = Modifier) {
+internal fun DoseRowMenu(recorded: Boolean, skipped: Boolean, onChoice: (DoseChoice) -> Unit, modifier: Modifier = Modifier) {
     val colors = LauWellTheme.colors
-    val shape = RoundedCornerShape(14.dp)
-    val off = !isInDoseWindow(scheduled, now)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier
-            .width(262.dp)
+            .width(236.dp)
             .shadow(12.dp, shape)
             .clip(shape)
             .background(colors.surface)
             .border(LauWellTheme.strokes.hairline, colors.lineSoft, shape),
     ) {
-        DoseMenuLine(R.drawable.ic_check, colors.dose.onTime, "At ${clockTime(scheduled)}, as scheduled", colors.ink, "On time") {
-            onChoice(DoseChoice.AsScheduled)
-        }
+        DoseMenuLine(R.drawable.ic_edit, "Another time…", "Pick the day and time") { onChoice(DoseChoice.AnotherTime) }
         MenuDivider()
-        val nowSub = when {
-            !off -> "The time is kept"
-            now.isAfter(scheduled) -> "Late: the time is kept"
-            else -> "Early: the time is kept"
+        DoseMenuLine(R.drawable.ic_close, "Skip", ticked = skipped) { onChoice(DoseChoice.Skip) }
+        if (recorded) {
+            MenuDivider()
+            DoseMenuLine(R.drawable.ic_undo, "Reset", "Back to not recorded") { onChoice(DoseChoice.Reset) }
         }
-        val nowColor = if (off) colors.dose.late else colors.ink
-        DoseMenuLine(R.drawable.ic_schedule, nowColor, "Now · ${dayClockTime(now)}", nowColor, nowSub) {
-            onChoice(DoseChoice.Now(now))
-        }
-        MenuDivider()
-        DoseMenuLine(R.drawable.ic_edit, colors.ink, "Another time…", colors.ink) { onChoice(DoseChoice.AnotherTime) }
-        MenuDivider()
-        DoseMenuLine(R.drawable.ic_close, colors.ink2, "Skip", colors.ink2) { onChoice(DoseChoice.Skip) }
     }
 }
 
 @Composable
 private fun DoseMenuLine(
     @DrawableRes icon: Int,
-    iconTint: Color,
     title: String,
-    titleColor: Color,
     subtitle: String? = null,
+    ticked: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     Row(
         Modifier
@@ -231,11 +206,12 @@ private fun DoseMenuLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.sm),
     ) {
-        LauWellIcon(icon, contentDescription = null, tint = iconTint, size = 20.dp)
+        LauWellIcon(icon, contentDescription = null, tint = colors.ink, size = 20.dp)
         Column(Modifier.weight(1f)) {
-            BasicText(title, style = type.item.copy(color = titleColor, fontWeight = FontWeight.SemiBold))
-            if (subtitle != null) BasicText(subtitle, style = type.caption.copy(color = LauWellTheme.colors.ink2))
+            BasicText(title, style = type.item.copy(color = colors.ink, fontWeight = FontWeight.SemiBold))
+            if (subtitle != null) BasicText(subtitle, style = type.caption.copy(color = colors.ink2))
         }
+        if (ticked) LauWellIcon(R.drawable.ic_check, contentDescription = "Current", tint = colors.dose.onTime, size = 20.dp)
     }
 }
 
@@ -260,56 +236,8 @@ private class AboveEnd(private val gap: Int) : PopupPositionProvider {
 }
 
 /**
- * What replaces the [RecordDoseButton] once a dose is recorded (design board 4): a teal disc with a check when
- * on time, a clock and the time taken in amber when late, a cross and "Skipped" in grey. Nothing when not taken.
- */
-@Composable
-fun DoseOutcomeBadge(state: DoseState, takenAt: String?, modifier: Modifier = Modifier) {
-    val colors = LauWellTheme.colors
-    when (state) {
-        DoseState.OnTime -> Box(modifier.padding(end = LauWellTheme.spacing.xs)) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(colors.dose.onTime),
-                contentAlignment = Alignment.Center,
-            ) {
-                LauWellIcon(R.drawable.ic_check, contentDescription = "Taken on time", tint = colors.dose.onFilled, size = 18.dp)
-            }
-        }
-        DoseState.Late, DoseState.Skipped -> OutcomeLabel(state, takenAt, modifier.height(44.dp).padding(horizontal = LauWellTheme.spacing.xs))
-        DoseState.NotTaken -> Unit
-    }
-}
-
-/**
- * A recorded dose on a Today row: its [DoseOutcomeBadge], which opens the record menu again when tapped, to change
- * it (a late time, a skip that was a take); the new choice replaces the recording.
- */
-@Composable
-fun RecordedDose(
-    medicationName: String,
-    scheduled: LocalDateTime,
-    state: DoseState,
-    takenAt: String?,
-    onChoice: (DoseChoice) -> Unit,
-    modifier: Modifier = Modifier,
-    now: () -> LocalDateTime = LocalDateTime::now,
-) {
-    var menuAt by remember { mutableStateOf<LocalDateTime?>(null) }
-    Box(
-        modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .clickable(onClickLabel = "Change $medicationName's recording", role = Role.Button) { menuAt = now() },
-        contentAlignment = Alignment.Center,
-    ) {
-        DoseOutcomeBadge(state, takenAt)
-        menuAt?.let { at -> DoseMenuPopup(scheduled, at, onDismiss = { menuAt = null }, onChoice = onChoice) }
-    }
-}
-
-/**
- * The time a late take shows ([DoseOutcomeBadge], [DoseTimelineRow]): "9:20 AM", or "Fri 10:15 AM" when taken on
- * another day than scheduled. Null for a skip.
+ * The time a late take shows ([OutcomeLabel]): "9:20 AM", or "Fri 10:15 AM" when taken on another day than
+ * scheduled. Null for a skip.
  */
 fun DoseTaken.takenText(): String? {
     val at = at ?: return null
@@ -371,13 +299,14 @@ enum class RailPosition { First, Middle, Last, Only }
 
 /**
  * One dose on the History day timeline (design board 8, the v2-B2 timeline): the scheduled time, the rail with
- * its [DoseDot], and a card with the name, the strength and the outcome on the right ("Log it" while not taken).
- * Names of recorded doses are drawn in `ink2`, the pending one in ink. An as-needed take ([asNeeded]) sits at the time
- * it was taken, teal, "As needed".
+ * its [DoseDot], and a card with the name, the strength and the [DoseControl] on the right. Names of recorded doses are
+ * drawn in `ink2`, the pending one in ink. An as-needed take ([asNeeded]) sits at the time it was taken, teal,
+ * "As needed", with no control.
  *
- * @param scheduled the scheduled dose ("Log it" opens the record menu for it); its time heads the row.
- * @param onChoice a line of the menu "Log it" opens; null hides "Log it" (a dose not due yet).
- * @param now read when "Log it" is tapped, for the menu's "Now" line.
+ * @param scheduled the scheduled dose; its time heads the row.
+ * @param onChoice what the control picked; null shows the outcome only (a dose not due yet, an as-needed take).
+ * @param showNow the control's clock ([DoseControl]): off on a past day's dose.
+ * @param now read when the clock is tapped: the take's time.
  */
 @Composable
 fun DoseTimelineRow(
@@ -390,9 +319,9 @@ fun DoseTimelineRow(
     modifier: Modifier = Modifier,
     asNeeded: Boolean = false,
     onChoice: ((DoseChoice) -> Unit)? = null,
+    showNow: Boolean = true,
     now: () -> LocalDateTime = LocalDateTime::now,
 ) {
-    var menuAt by remember { mutableStateOf<LocalDateTime?>(null) }
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     Row(
@@ -426,8 +355,9 @@ fun DoseTimelineRow(
                 .background(colors.panel)
                 .border(LauWellTheme.strokes.hairline, colors.panelLine, LauWellTheme.shapes.panel)
                 .heightIn(min = 56.dp)
-                .padding(horizontal = LauWellTheme.spacing.sm, vertical = 10.dp)
-                .semantics(mergeDescendants = true) {},
+                // With a control, its 44dp targets reach 6dp from the card's end, top and bottom (as drawn).
+                .padding(start = LauWellTheme.spacing.sm, end = if (onChoice != null) 6.dp else LauWellTheme.spacing.sm, top = 6.dp, bottom = 6.dp)
+                .semantics(mergeDescendants = onChoice == null) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs),
         ) {
@@ -446,22 +376,8 @@ fun DoseTimelineRow(
                     modifier = Modifier.alignByBaseline(),
                 )
             }
-            if (state == DoseState.NotTaken) {
-                if (onChoice != null) {
-                    Box(
-                        Modifier
-                            .height(44.dp)
-                            .clickable(onClickLabel = "Log $name", role = Role.Button) { menuAt = now() }
-                            .padding(horizontal = LauWellTheme.spacing.xxs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            "Log it",
-                            style = type.control.copy(fontWeight = FontWeight.Bold, color = colors.ink, textDecoration = TextDecoration.Underline),
-                        )
-                        menuAt?.let { at -> DoseMenuPopup(scheduled, at, onDismiss = { menuAt = null }, onChoice = onChoice) }
-                    }
-                }
+            if (onChoice != null) {
+                DoseControl(name, state, takenAt, onChoice, showNow = showNow, now = now)
             } else {
                 OutcomeLabel(state, takenAt, asNeeded = asNeeded)
             }

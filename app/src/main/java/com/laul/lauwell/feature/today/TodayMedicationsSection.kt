@@ -32,9 +32,8 @@ import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.ui.components.DoseChoice
+import com.laul.lauwell.core.ui.components.DoseControl
 import com.laul.lauwell.core.ui.components.DoseTimeSheet
-import com.laul.lauwell.core.ui.components.RecordDoseButton
-import com.laul.lauwell.core.ui.components.RecordedDose
 import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.components.takenText
 import com.laul.lauwell.core.ui.theme.LauWellTheme
@@ -80,7 +79,10 @@ internal fun MedicationsSection(
     }
 }
 
-/** One dose: "1 | Melatonin 3 mg | ✓|▾" (board 1), its name in `ink2` once recorded (board 4). */
+/**
+ * One dose: "1 | Melatonin 3 mg", then the [DoseControl] shared with History (check, clock, three dots; once recorded,
+ * the outcome and the three dots), its name in `ink2` once recorded.
+ */
 @Composable
 private fun DoseRow(slot: DoseSlot, divider: Boolean, now: () -> LocalDateTime, onChoice: (DoseChoice) -> Unit) {
     val colors = LauWellTheme.colors
@@ -111,12 +113,7 @@ private fun DoseRow(slot: DoseSlot, divider: Boolean, now: () -> LocalDateTime, 
                 BasicText(it, style = type.metricSmall.copy(fontSize = 13.sp, lineHeight = 16.sp, color = colors.ink2), maxLines = 1)
             }
         }
-        val taken = slot.taken
-        if (taken == null) {
-            RecordDoseButton(name, slot.scheduledFor, onChoice = onChoice, now = now)
-        } else {
-            RecordedDose(name, slot.scheduledFor, taken.state, taken.takenText(), onChoice = onChoice, now = now)
-        }
+        DoseControl(name, slot.state, slot.taken?.takenText(), onChoice, now = now)
     }
 }
 

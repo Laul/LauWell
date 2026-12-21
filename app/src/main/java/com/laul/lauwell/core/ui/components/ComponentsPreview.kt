@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -196,7 +197,7 @@ private val SamplePharmacies = listOf(
 @Composable
 private fun MedicationPreview() {
     LauWellTheme {
-        // Design boards 1, 2, 4, 8 and 11 of docs/designs/final-medications-folded.html.
+        // The dose control and its menu (docs/designs/medication-history-v1.html), then boards 8 and 11 of final-medications-folded.html.
         val spacing = LauWellTheme.spacing
         val evening = java.time.LocalDateTime.of(2026, 12, 5, 20, 0)
         val time = { h: Int, m: Int -> evening.withHour(h).withMinute(m) }
@@ -205,13 +206,13 @@ private fun MedicationPreview() {
             modifier = Modifier.fillMaxSize().background(LauWellTheme.colors.bg).padding(spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
-                RecordDoseButton("Melatonin", evening, onChoice = {})
-                DoseOutcomeBadge(DoseState.OnTime, null)
-                DoseOutcomeBadge(DoseState.Late, clock(21, 30))
-                DoseOutcomeBadge(DoseState.Skipped, null)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(spacing.xs), modifier = Modifier.fillMaxWidth()) {
+                DoseControl("Melatonin", DoseState.NotTaken, null, onChoice = {})
+                DoseControl("Melatonin", DoseState.OnTime, null, onChoice = {})
+                DoseControl("Melatonin", DoseState.Late, clock(21, 30), onChoice = {})
+                DoseControl("Melatonin", DoseState.Skipped, null, onChoice = {})
             }
-            DoseMenu(scheduled = evening, now = evening.plusMinutes(95), onChoice = {})
+            DoseRowMenu(recorded = true, skipped = true, onChoice = {})
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 MedicationForm.entries.take(4).forEachIndexed { i, form ->
                     PillTile(PillLook(form, listOf(PillColor.Tan, PillColor.White, PillColor.Red, PillColor.Yellow)[i]))

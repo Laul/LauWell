@@ -1,9 +1,13 @@
 package com.laul.lauwell.feature.medications
 
+import com.laul.lauwell.core.common.AppResult
 import com.laul.lauwell.core.common.dayClockTime
 import com.laul.lauwell.core.medication.DoseOutcome
 import com.laul.lauwell.core.medication.DoseTaken
+import com.laul.lauwell.core.medication.EndReason
 import com.laul.lauwell.core.medication.MedicationCourse
+import com.laul.lauwell.core.medication.MedicationDay
+import com.laul.lauwell.core.medication.MedicationRepository
 import com.laul.lauwell.core.medication.MedicationWithCourses
 import com.laul.lauwell.core.medication.Schedule
 import com.laul.lauwell.core.medication.ScheduledDose
@@ -11,20 +15,28 @@ import com.laul.lauwell.core.medication.planDays
 import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
+import com.laul.lauwell.core.ui.components.DoseChoice
 import com.laul.lauwell.core.ui.components.sheetFirstDay
 import com.laul.lauwell.core.ui.components.takenText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
 
-// History's days (newest first, as-needed takes among the scheduled doses), its counts, when "Log it" shows, and
-// the time a take recorded on another day shows.
+// History's days (newest first, as-needed takes among the scheduled doses), its counts, when the dose control shows,
+// Reset, and the time a take recorded on another day shows. Robolectric for the view model's main thread.
+@RunWith(AndroidJUnit4::class)
 class MedicationHistoryTest {
 
     private val today = LocalDate.of(2026, 12, 5) // a Saturday
@@ -87,14 +99,59 @@ class MedicationHistoryTest {
     }
 
     @Test
-    fun `Log it shows once a dose's window opens, and not once recorded`() {
+    fun `the control shows once a dose's window opens, and stays once recorded`() {
         val slots = planDays(today, today, listOf(iron), emptyList()).single().slots
         val evening = slots.last()
-        assertFalse(canLog(evening, at(18, 59)))
-        assertTrue(canLog(evening, at(19)))
-        assertTrue(canLog(slots.first(), at(21)))
+        assertFalse(canRecord(evening, at(18, 59)))
+        assertTrue(canRecord(evening, at(19)))
+        assertTrue(canRecord(slots.first(), at(21)))
         val recorded = planDays(today, today, listOf(iron), listOf(taken(iron, at(8), at(8)))).single().slots.first()
-        assertFalse(canLog(recorded, at(21)))
+        assertTrue(canRecord(recorded, at(21)))
+    }
+
+    @Test
+    fun `the clock shows on today's doses only`() {
+        val yesterday = planDays(today.minusDays(1), today.minusDays(1), listOf(iron), emptyList()).single().slots.last()
+        val tonight = planDays(today, today, listOf(iron), emptyList()).single().slots.last()
+        assertFalse(canRecordNow(yesterday, at(0, 30)))
+        assertTrue(canRecordNow(tonight, at(20, 15)))
+    }
+
+    @Test
+    fun `Reset deletes the recording, the other choices replace it`() {
+        val skipped = taken(iron, at(8), null, DoseOutcome.Skipped)
+        val slot = planDays(today, today, listOf(iron), listOf(skipped)).single().slots.first()
+        val repository = Recorder()
+        val viewModel = MedicationHistoryViewModel(repository, Clock.fixed(Instant.parse("2026-12-05T21:00:00Z"), ZoneOffset.UTC))
+        viewModel.record(slot, DoseChoice.Reset)
+        assertEquals(listOf(skipped.id), repository.deleted)
+        assertTrue(repository.recorded.isEmpty())
+        viewModel.record(slot, DoseChoice.AsScheduled)
+        assertEquals(at(8), repository.recorded.single().at)
+        assertNull(doseFor(slot, DoseChoice.Reset, RecordId("x")))
+        // Reset on a dose not recorded does nothing.
+        viewModel.record(planDays(today, today, listOf(iron), emptyList()).single().slots.first(), DoseChoice.Reset)
+        assertEquals(1, repository.deleted.size)
+    }
+
+    /** Keeps what History writes. */
+    private class Recorder : MedicationRepository {
+        val recorded = mutableListOf<DoseTaken>()
+        val deleted = mutableListOf<RecordId>()
+        override fun newMedicationId() = ThingId("m")
+        override fun newCourseId() = RecordId("c")
+        override fun medications(): Flow<AppResult<List<MedicationWithCourses>>> = emptyFlow()
+        override fun start(medication: Medication, course: MedicationCourse) = AppResult.Success(Unit)
+        override fun saveMedication(medication: Medication) = AppResult.Success(Unit)
+        override fun saveCourse(course: MedicationCourse) = AppResult.Success(Unit)
+        override fun end(course: MedicationCourse, lastDay: LocalDate, reason: EndReason) = AppResult.Success(Unit)
+        override fun changeDose(course: MedicationCourse, next: MedicationCourse) = AppResult.Success(Unit)
+        override fun deleteCourse(id: RecordId) = AppResult.Success(Unit)
+        override fun deleteMedication(id: ThingId) = AppResult.Success(Unit)
+        override fun newDoseId() = RecordId("new")
+        override fun days(from: LocalDate, to: LocalDate): Flow<AppResult<List<MedicationDay>>> = emptyFlow()
+        override fun record(dose: DoseTaken) = AppResult.Success(Unit).also { recorded += dose }
+        override fun deleteDose(id: RecordId) = AppResult.Success(Unit).also { deleted += id }
     }
 
     @Test

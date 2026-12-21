@@ -18,7 +18,7 @@ import com.laul.lauwell.core.summary.DailySummarySource
 import com.laul.lauwell.core.summary.MetricSummary
 import com.laul.lauwell.core.summary.metricSummaries
 import com.laul.lauwell.core.ui.components.DoseChoice
-import com.laul.lauwell.feature.medications.doseFor
+import com.laul.lauwell.feature.medications.recordChoice
 import com.laul.lauwell.feature.medications.takenAt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -79,10 +79,11 @@ class TodayViewModel(
         .combine(minutes) { days, now -> (days as? AppResult.Success)?.data?.let { todayTake(it, now) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Records [choice] for [slot]; [DoseChoice.AnotherTime] goes through [recordAt] once the time is picked. */
-    fun record(slot: DoseSlot, choice: DoseChoice) {
-        doseFor(slot, choice, medications.newDoseId())?.let(medications::record)
-    }
+    /**
+     * Records [choice] for [slot], replacing any earlier recording; [DoseChoice.Reset] deletes it instead.
+     * [DoseChoice.AnotherTime] goes through [recordAt] once the time is picked.
+     */
+    fun record(slot: DoseSlot, choice: DoseChoice) = medications.recordChoice(slot, choice)
 
     /** Records [slot] taken at [at], any day (the "Another time" sheet). */
     fun recordAt(slot: DoseSlot, at: LocalDateTime) {
