@@ -134,6 +134,18 @@ The add-medication flow to build (Fold closed, 390x844): one form for Health Can
 
 - Open: `docs/designs/add-medication-flow-v3.html`
 
+### Medications History, 3-button control (folded phone)
+
+Reference for the History tab being built (Fold closed, 390x844): the day timeline with the check / clock / three-dots control on every dose, and the three-dots menu (Another time, Skip, Reset). Static export from the Claude design canvas, 2026-12-20; supersedes the History board and the "Log it" button in final-medications-folded.html.
+
+- Open: `docs/designs/medication-history-v1.html`
+
+### Today medications + Care detail, same control as History (folded phone)
+
+Reference for the Today medication section and the Care medication detail (Fold closed, 390x844): rows use the History control (check, clock, three dots with Another time / Skip / Reset), recorded doses keep the three dots, tapping a name opens the medication in Care, the detail header shows Edit and Delete icons. Static export from the Claude design canvas, 2026-12-20 (option O1); supersedes the Today medication boards in final-medications-folded.html.
+
+- Open: `docs/designs/medication-today-v1.html`
+
 ## Requirements and Specifications
 
 ### Review of existing health apps
