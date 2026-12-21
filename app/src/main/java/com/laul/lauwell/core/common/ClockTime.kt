@@ -10,4 +10,11 @@ import java.util.Locale
  */
 fun clockTime(time: TemporalAccessor): String = ClockFormat.format(time)
 
+/**
+ * A time with its weekday, "Fri 10:15 AM": the dose menu's "Now" line, always (decision "Recording a dose",
+ * 2026-12-19), and a take recorded on another day than its scheduled one.
+ */
+fun dayClockTime(time: TemporalAccessor): String = DayClockFormat.format(time)
+
 private val ClockFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private val DayClockFormat = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.ENGLISH)

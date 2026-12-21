@@ -17,8 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,16 +31,12 @@ import com.laul.lauwell.core.medication.ScheduledDose
 import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
-import com.laul.lauwell.core.ui.components.CountStepper
 import com.laul.lauwell.core.ui.components.DoseChoice
-import com.laul.lauwell.core.ui.components.FieldLabel
-import com.laul.lauwell.core.ui.components.FilledButton
-import com.laul.lauwell.core.ui.components.LauWellBottomSheet
-import com.laul.lauwell.core.ui.components.OptionChip
+import com.laul.lauwell.core.ui.components.DoseTimeSheet
 import com.laul.lauwell.core.ui.components.RecordDoseButton
 import com.laul.lauwell.core.ui.components.RecordedDose
 import com.laul.lauwell.core.ui.components.Section
-import com.laul.lauwell.core.ui.components.StrokeButton
+import com.laul.lauwell.core.ui.components.takenText
 import com.laul.lauwell.core.ui.theme.LauWellTheme
 import com.laul.lauwell.feature.medications.amountText
 import com.laul.lauwell.feature.medications.relativeDayText
@@ -50,7 +44,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 
 /**
  * Today's Medications section (design boards 1 and 4): the take's time on the header's right, one row per dose
@@ -80,9 +73,10 @@ internal fun MedicationsSection(
             if (take.done || take.slots.isEmpty()) DoneLine(take, now().toLocalDate())
         }
     }
-    AnotherTimeSheet(pickTime, now, onDismiss = { pickTime = null }) { slot, at ->
+    val picking = pickTime
+    DoseTimeSheet(picking?.scheduledFor, picking?.medication?.name.orEmpty(), picking?.medication?.strength, now, onDismiss = { pickTime = null }) { at ->
         pickTime = null
-        onAnotherTime(slot, at)
+        if (picking != null) onAnotherTime(picking, at)
     }
 }
 
@@ -121,7 +115,7 @@ private fun DoseRow(slot: DoseSlot, divider: Boolean, now: () -> LocalDateTime, 
         if (taken == null) {
             RecordDoseButton(name, slot.scheduledFor, onChoice = onChoice, now = now)
         } else {
-            RecordedDose(name, slot.scheduledFor, taken.state, taken.at?.toLocalTime(), onChoice = onChoice, now = now)
+            RecordedDose(name, slot.scheduledFor, taken.state, taken.takenText(), onChoice = onChoice, now = now)
         }
     }
 }
@@ -140,64 +134,7 @@ private fun DoneLine(take: TodayTake, today: LocalDate) {
     }
 }
 
-/**
- * "Another time" (design board 3): the dose taken at a time of today the user picks, from quick choices (now, 30
- * min, 1 h or 2 h ago) or a 5-minute stepper; an earlier day is changed from History.
- */
-@Composable
-private fun AnotherTimeSheet(
-    slot: DoseSlot?,
-    now: () -> LocalDateTime,
-    onDismiss: () -> Unit,
-    onSave: (DoseSlot, LocalDateTime) -> Unit,
-) {
-    LauWellBottomSheet(visible = slot != null, onDismissRequest = onDismiss) {
-        if (slot == null) return@LauWellBottomSheet
-        val colors = LauWellTheme.colors
-        val type = LauWellTheme.typography
-        val opened = remember(slot) { now().truncatedTo(ChronoUnit.MINUTES) }
-        val quick = remember(opened) {
-            listOf("Now · ${clockTime(opened.toLocalTime())}" to opened) +
-                listOf(30L to "30 min ago", 60L to "1 h ago", 120L to "2 h ago")
-                    .map { (minutes, label) -> label to opened.minusMinutes(minutes) }
-                    .filter { it.second.toLocalDate() == opened.toLocalDate() }
-        }
-        var at by remember(slot) { mutableStateOf(opened) }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column {
-                BasicText(slot.medication.name, style = type.title.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = colors.ink))
-                slot.medication.strength?.takeIf { it.isNotBlank() }?.let {
-                    BasicText(it, style = type.metricSmall.copy(fontSize = 13.sp, color = colors.ink2))
-                }
-            }
-            quick.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (label, time) ->
-                        OptionChip(label, selected = at == time, onClick = { at = time }, modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-            FieldLabel("Taken at")
-            CountStepper(
-                value = clockTime(at.toLocalTime()),
-                onDecrease = { at = at.minusMinutes(StepMinutes) },
-                onIncrease = { at = at.plusMinutes(StepMinutes) },
-                description = "taken at ${clockTime(at.toLocalTime())}",
-                modifier = Modifier.semantics { contentDescription = "Taken at ${clockTime(at.toLocalTime())}" },
-                canDecrease = at.minusMinutes(StepMinutes).toLocalDate() == opened.toLocalDate(),
-                canIncrease = !at.plusMinutes(StepMinutes).isAfter(opened),
-            )
-            BasicText("Yesterday and earlier: change the day from History.", style = type.caption.copy(fontSize = 13.sp, color = colors.ink2))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StrokeButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
-                FilledButton("Save", onClick = { onSave(slot, at) }, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
 private val AmountColumn = 14.dp
-private const val StepMinutes = 5L
 
 // Previews ---------------------------------------------------------------------------------------------------------
 

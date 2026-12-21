@@ -144,8 +144,8 @@ internal fun stripDays(firstDay: LocalDate, today: LocalDate, selected: LocalDat
 }
 
 /** The first day shown so that [selected] is in view, as far right as it can be (today rightmost). */
-internal fun stripStart(days: List<LocalDate>, selected: LocalDate): Int =
-    (days.indexOf(selected) - (VisibleDays - 1)).coerceAtLeast(0)
+internal fun stripStart(days: List<LocalDate>, selected: LocalDate, visible: Int = VisibleDays): Int =
+    (days.indexOf(selected) - (visible - 1)).coerceAtLeast(0)
 
 /** "Today", or the weekday's short name ("Tue"). */
 internal fun stripDayName(day: LocalDate, today: LocalDate): String =
@@ -183,8 +183,8 @@ internal fun stepMinute(time: LocalTime, steps: Int): LocalTime =
 internal fun timeText(time: LocalTime): String = clockTime(time)
 
 /**
- * The strip of days alone, four in view, ending on [today] (also a course's last day in the end sheet, or its
- * first day in the add flow).
+ * The strip of days alone, [visibleDays] in view (four by default; a week in the dose time sheet), ending on [today]
+ * (also a course's last day in the end sheet, or its first day in the add flow). Older days scroll in from the left.
  */
 @Composable
 internal fun DayStrip(
@@ -194,21 +194,22 @@ internal fun DayStrip(
     today: LocalDate,
     firstDay: LocalDate,
     modifier: Modifier = Modifier,
+    visibleDays: Int = VisibleDays,
 ) {
-    val gap = 6.dp
+    val gap = if (visibleDays > VisibleDays) 4.dp else 6.dp
     val days = remember(firstDay, today, day) { stripDays(firstDay, today, day) }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = stripStart(days, day))
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = stripStart(days, day, visibleDays))
     // A day chosen elsewhere (the week table) scrolls into view.
     LaunchedEffect(day, days) {
         val index = days.indexOf(day)
         val first = state.firstVisibleItemIndex
-        val inView = index in first until first + VisibleDays && !(index == first && state.firstVisibleItemScrollOffset > 0)
-        if (!inView) state.animateScrollToItem(stripStart(days, day))
+        val inView = index in first until first + visibleDays && !(index == first && state.firstVisibleItemScrollOffset > 0)
+        if (!inView) state.animateScrollToItem(stripStart(days, day, visibleDays))
     }
     BoxWithConstraints(modifier.height(RowHeight)) {
-        // Exactly four days, no peek: the strip snaps a whole day at a time.
-        // Whole pixels, so the fourth day's border isn't cut by rounding.
-        val dayWidth = with(LocalDensity.current) { ((constraints.maxWidth - gap.roundToPx() * (VisibleDays - 1)) / VisibleDays).toDp() }
+        // Exactly [visibleDays] days, no peek: the strip snaps a whole day at a time.
+        // Whole pixels, so the last day's border isn't cut by rounding.
+        val dayWidth = with(LocalDensity.current) { ((constraints.maxWidth - gap.roundToPx() * (visibleDays - 1)) / visibleDays).toDp() }
         LazyRow(
             state = state,
             flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,14 +64,14 @@ import java.time.LocalTime
 
 /**
  * Care › Medications (design board 6): the medications taken now, scheduled then as needed, a dashed row to add
- * one, and the ended ones folded under "Ended". A row opens the medication ([onOpen]). The History tab is its own
- * task; until then it is drawn disabled.
+ * one, and the ended ones folded under "Ended". A row opens the medication ([onOpen]). The History tab (board 9) is
+ * [MedicationHistoryTab].
  */
 @Composable
 fun MedicationsScreen(onBack: () -> Unit, onOpen: (ThingId) -> Unit, onAdd: () -> Unit) {
     val viewModel = appViewModel { MedicationsViewModel(medicationRepository, Clock.systemDefaultZone()) }
     val lists by viewModel.lists.collectAsStateWithLifecycle()
-    MedicationsContent(lists, onBack, onOpen, onAdd)
+    MedicationsContent(lists, onBack, onOpen, onAdd, history = { MedicationHistoryTab(it) })
 }
 
 @Composable
@@ -79,17 +80,22 @@ private fun MedicationsContent(
     onBack: () -> Unit,
     onOpen: (ThingId) -> Unit,
     onAdd: () -> Unit,
+    history: @Composable (Modifier) -> Unit = {},
 ) {
     var endedOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TitleBar("Medications", onBack, backLabel = "Back to Care")
         UnderlineTabs(
             tabs = listOf("Medications", "History"),
-            selectedIndex = 0,
-            onSelect = {},
-            enabled = { it == 0 },
+            selectedIndex = tab,
+            onSelect = { tab = it },
             modifier = Modifier.padding(horizontal = LauWellTheme.spacing.lg),
         )
+        if (tab == 1) {
+            history(Modifier.weight(1f))
+            return@Column
+        }
         ScreenColumn(Modifier.weight(1f).padding(top = LauWellTheme.spacing.xs)) {
             when (lists) {
                 null, AppResult.Loading -> Unit

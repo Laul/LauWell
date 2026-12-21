@@ -18,6 +18,8 @@ import com.laul.lauwell.core.summary.DailySummarySource
 import com.laul.lauwell.core.summary.MetricSummary
 import com.laul.lauwell.core.summary.metricSummaries
 import com.laul.lauwell.core.ui.components.DoseChoice
+import com.laul.lauwell.feature.medications.doseFor
+import com.laul.lauwell.feature.medications.takenAt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -82,7 +84,7 @@ class TodayViewModel(
         doseFor(slot, choice, medications.newDoseId())?.let(medications::record)
     }
 
-    /** Records [slot] taken at [at] (the "Another time" sheet). */
+    /** Records [slot] taken at [at], any day (the "Another time" sheet). */
     fun recordAt(slot: DoseSlot, at: LocalDateTime) {
         medications.record(takenAt(slot, at, medications.newDoseId()))
     }

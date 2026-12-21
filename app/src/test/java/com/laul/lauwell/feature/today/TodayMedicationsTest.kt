@@ -12,6 +12,8 @@ import com.laul.lauwell.core.record.RecordId
 import com.laul.lauwell.core.thing.Medication
 import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.ui.components.DoseChoice
+import com.laul.lauwell.feature.medications.doseFor
+import com.laul.lauwell.feature.medications.takenAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

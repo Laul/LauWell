@@ -1,17 +1,13 @@
 package com.laul.lauwell.feature.today
 
-import com.laul.lauwell.core.medication.DoseOutcome
 import com.laul.lauwell.core.medication.DoseSlot
-import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.DoseWindow
 import com.laul.lauwell.core.medication.MedicationDay
-import com.laul.lauwell.core.record.RecordId
-import com.laul.lauwell.core.ui.components.DoseChoice
 import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 
 // Today's Medications section (design `docs/designs/final-medications-folded.html`, boards 1-4; Notion task
-// "Today: Medications section (record a take)"): which take it shows, and what a choice in the record menu writes.
+// "Today: Medications section (record a take)"): which take it shows. What a choice in the record menu writes is
+// shared with History: feature.medications.DoseRecording.
 
 /**
  * The take Today shows: its [time], one row per dose due then ([slots]), and the [next] take's time, today or
@@ -39,21 +35,6 @@ fun todayTake(days: List<MedicationDay>, now: LocalDateTime): TodayTake? {
     if (time == null) return next?.let { TodayTake(null, emptyList(), it) }
     return TodayTake(time, today.slots.filter { it.scheduledFor == time }, next)
 }
-
-/**
- * What [choice] records for [slot], as a new recording with [id] (the repository keeps an earlier one's id), or null
- * for [DoseChoice.AnotherTime], which asks for the time first ([takenAt]). Times are kept to the minute.
- */
-fun doseFor(slot: DoseSlot, choice: DoseChoice, id: RecordId): DoseTaken? = when (choice) {
-    DoseChoice.AsScheduled -> takenAt(slot, slot.scheduledFor, id)
-    is DoseChoice.Now -> takenAt(slot, choice.at, id)
-    DoseChoice.AnotherTime -> null
-    DoseChoice.Skip -> DoseTaken(id, slot.course.id, slot.medication.id, slot.scheduledFor, DoseOutcome.Skipped, at = null)
-}
-
-/** [slot] taken at [at]: on time inside the window, late outside it ([DoseTaken.state]). */
-fun takenAt(slot: DoseSlot, at: LocalDateTime, id: RecordId): DoseTaken =
-    DoseTaken(id, slot.course.id, slot.medication.id, slot.scheduledFor, DoseOutcome.Taken, at.truncatedTo(ChronoUnit.MINUTES))
 
 /** "This morning's take is done", by the take's hour (the same parts of the day as the add flow's icons). */
 fun takeDoneText(time: LocalDateTime): String = when (time.hour) {

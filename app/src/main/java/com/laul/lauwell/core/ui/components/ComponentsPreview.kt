@@ -199,7 +199,8 @@ private fun MedicationPreview() {
         // Design boards 1, 2, 4, 8 and 11 of docs/designs/final-medications-folded.html.
         val spacing = LauWellTheme.spacing
         val evening = java.time.LocalDateTime.of(2026, 12, 5, 20, 0)
-        val time = { h: Int, m: Int -> java.time.LocalTime.of(h, m) }
+        val time = { h: Int, m: Int -> evening.withHour(h).withMinute(m) }
+        val clock = { h: Int, m: Int -> com.laul.lauwell.core.common.clockTime(time(h, m)) }
         Column(
             modifier = Modifier.fillMaxSize().background(LauWellTheme.colors.bg).padding(spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
@@ -207,7 +208,7 @@ private fun MedicationPreview() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
                 RecordDoseButton("Melatonin", evening, onChoice = {})
                 DoseOutcomeBadge(DoseState.OnTime, null)
-                DoseOutcomeBadge(DoseState.Late, time(21, 30))
+                DoseOutcomeBadge(DoseState.Late, clock(21, 30))
                 DoseOutcomeBadge(DoseState.Skipped, null)
             }
             DoseMenu(scheduled = evening, now = evening.plusMinutes(95), onChoice = {})
@@ -221,11 +222,11 @@ private fun MedicationPreview() {
             }
             Section("Saturday 5 December") {
                 Column {
-                    DoseTimelineRow(time(8, 0), "Vitamin D", "1000 IU", DoseState.OnTime, time(8, 5), RailPosition.First)
-                    DoseTimelineRow(time(8, 0), "Pantoprazole", "40 mg", DoseState.Late, time(9, 20), RailPosition.Middle)
+                    DoseTimelineRow(time(8, 0), "Vitamin D", "1000 IU", DoseState.OnTime, clock(8, 5), RailPosition.First)
+                    DoseTimelineRow(time(8, 0), "Pantoprazole", "40 mg", DoseState.Late, clock(9, 20), RailPosition.Middle)
                     DoseTimelineRow(time(20, 0), "Atorvastatin", "20 mg", DoseState.Skipped, null, RailPosition.Middle)
-                    DoseTimelineRow(time(20, 0), "Melatonin", "3 mg", DoseState.NotTaken, null, RailPosition.Middle, onLog = {})
-                    DoseTimelineRow(time(20, 0), "Iron", "300 mg", DoseState.Late, time(21, 30), RailPosition.Last)
+                    DoseTimelineRow(time(20, 0), "Melatonin", "3 mg", DoseState.NotTaken, null, RailPosition.Middle, onChoice = {})
+                    DoseTimelineRow(time(20, 0), "Iron", "300 mg", DoseState.Late, "Sun 9:30 AM", RailPosition.Last)
                 }
             }
         }
