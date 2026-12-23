@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -309,6 +310,7 @@ enum class RailPosition { First, Middle, Last, Only }
  * @param scheduled the scheduled dose; its time heads the row when [showTime].
  * @param onChoice what the control picked; null shows the outcome only (a dose not due yet, an as-needed take).
  * @param showNow the control's clock ([DoseControl]): off on a past day's dose.
+ * @param detail a second line under the name, the name then in bold (Today: "1 tablet · 8:00 PM").
  * @param onOpen a tap on the name or the strength: opens the medication in Care; null leaves them plain text.
  * @param now read when the clock is tapped: the take's time.
  */
@@ -325,6 +327,7 @@ fun DoseTimelineRow(
     onChoice: ((DoseChoice) -> Unit)? = null,
     showNow: Boolean = true,
     showTime: Boolean = true,
+    detail: AnnotatedString? = null,
     onOpen: (() -> Unit)? = null,
     now: () -> LocalDateTime = LocalDateTime::now,
 ) {
@@ -385,20 +388,31 @@ fun DoseTimelineRow(
                     ),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
-                    BasicText(
-                        name,
-                        style = type.item.copy(fontSize = 16.sp, lineHeight = 22.sp, color = if (state == DoseState.NotTaken) colors.ink else colors.ink2),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                    )
-                    BasicText(
-                        strength,
-                        style = type.metricSmall.copy(fontSize = 13.sp, color = colors.ink2),
-                        maxLines = 1,
-                        modifier = Modifier.alignByBaseline(),
-                    )
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
+                        BasicText(
+                            name,
+                            style = type.item.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp,
+                                // Bold with a second line, so the name leads the two.
+                                fontWeight = if (detail != null) FontWeight.Bold else type.item.fontWeight,
+                                color = if (state == DoseState.NotTaken) colors.ink else colors.ink2,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                        )
+                        BasicText(
+                            strength,
+                            style = type.metricSmall.copy(fontSize = 13.sp, color = colors.ink2),
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                    }
+                    detail?.let {
+                        BasicText(it, style = type.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = colors.ink2), maxLines = 1)
+                    }
                 }
             }
             if (onChoice != null) {

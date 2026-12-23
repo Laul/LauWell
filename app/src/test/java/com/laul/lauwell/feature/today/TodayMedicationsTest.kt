@@ -142,4 +142,18 @@ class TodayMedicationsTest {
         assertEquals(slot.course.id, skip.course)
         assertEquals(at(20), skip.scheduledFor)
     }
+
+    @Test
+    fun `a card's second line gives the amount, its unit and the scheduled time`() {
+        val slot = take(at(19))!!.slots.first { it.medication.name == "Melatonin" }
+        val time = "{${com.laul.lauwell.core.common.clockTime(LocalTime.of(20, 0))}}"
+        // No unit on the course nor a form on the medication: "dose".
+        assertEquals("{1} dose · $time", doseLine(slot))
+        assertEquals("{1} tablet · $time", doseLine(slot.copy(medication = slot.medication.copy(form = "Tablet, film coated"))))
+        assertEquals("{2} tablets · $time", doseLine(slot.copy(amount = 2.0, course = slot.course.copy(doseUnit = "tablet"))))
+        assertEquals("{0.5} tablet · $time", doseLine(slot.copy(amount = 0.5, course = slot.course.copy(doseUnit = "tablet"))))
+        assertEquals("{2} patches · $time", doseLine(slot.copy(amount = 2.0, course = slot.course.copy(doseUnit = "patch"))))
+        assertEquals("{5} mL · $time", doseLine(slot.copy(amount = 5.0, course = slot.course.copy(doseUnit = "mL"))))
+        assertEquals(time, doseLine(slot.copy(amount = null)))
+    }
 }
