@@ -48,6 +48,7 @@ import com.laul.lauwell.core.medication.DoseState
 import com.laul.lauwell.core.medication.DoseTaken
 import com.laul.lauwell.core.medication.planDays
 import com.laul.lauwell.core.record.RecordId
+import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.core.ui.components.DoseChoice
 import com.laul.lauwell.core.ui.components.DoseTimeSheet
 import com.laul.lauwell.core.ui.components.DoseTimelineRow
@@ -64,12 +65,12 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The History tab of Care › Medications (design board 9), live. */
+/** The History tab of Care › Medications (design board 9), live. A name opens its medication ([onOpen]). */
 @Composable
-internal fun MedicationHistoryTab(modifier: Modifier = Modifier) {
+internal fun MedicationHistoryTab(onOpen: (ThingId) -> Unit, modifier: Modifier = Modifier) {
     val viewModel = appViewModel { MedicationHistoryViewModel(medicationRepository, Clock.systemDefaultZone()) }
     val history by viewModel.history.collectAsStateWithLifecycle()
-    HistoryContent(history, viewModel::now, viewModel::record, viewModel::recordAt, viewModel::loadMore, modifier)
+    HistoryContent(history, viewModel::now, viewModel::record, viewModel::recordAt, viewModel::loadMore, onOpen, modifier)
 }
 
 /** What the list holds, flat: a day's header, then its rows. [date] says which day an item belongs to. */
@@ -110,6 +111,7 @@ private fun HistoryContent(
     onChoice: (DoseSlot, DoseChoice) -> Unit,
     onAnotherTime: (DoseSlot, LocalDateTime) -> Unit,
     onLoadMore: () -> Unit,
+    onOpen: (ThingId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LauWellTheme.spacing
@@ -148,7 +150,7 @@ private fun HistoryContent(
                     items(list, key = { it.key }) { item ->
                         when (item) {
                             is HistoryItem.Header -> DayHeader(item.day, Modifier.padding(top = if (item === list.first()) 0.dp else spacing.lg, bottom = 6.dp))
-                            is HistoryItem.Dose -> HistoryDoseRow(item, now) { slot, choice ->
+                            is HistoryItem.Dose -> HistoryDoseRow(item, now, onOpen) { slot, choice ->
                                 if (choice == DoseChoice.AnotherTime) pickTime = slot else onChoice(slot, choice)
                             }
                         }
@@ -204,7 +206,7 @@ private fun DayHeader(day: HistoryDay, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryDoseRow(item: HistoryItem.Dose, now: () -> LocalDateTime, onChoice: (DoseSlot, DoseChoice) -> Unit) {
+private fun HistoryDoseRow(item: HistoryItem.Dose, now: () -> LocalDateTime, onOpen: (ThingId) -> Unit, onChoice: (DoseSlot, DoseChoice) -> Unit) {
     when (val row = item.row) {
         is HistoryRow.Scheduled -> {
             val slot = row.slot
@@ -217,6 +219,7 @@ private fun HistoryDoseRow(item: HistoryItem.Dose, now: () -> LocalDateTime, onC
                 position = item.position,
                 onChoice = if (canRecord(slot, now())) ({ choice -> onChoice(slot, choice) }) else null,
                 showNow = canRecordNow(slot, now()),
+                onOpen = { onOpen(slot.medication.id) },
                 now = now,
             )
         }
@@ -228,6 +231,7 @@ private fun HistoryDoseRow(item: HistoryItem.Dose, now: () -> LocalDateTime, onC
             takenAt = null,
             position = item.position,
             asNeeded = true,
+            onOpen = { onOpen(row.medication.id) },
         )
     }
 }
@@ -276,13 +280,13 @@ private fun sampleHistory(): HistoryState {
     val today = Samples.today
     val doses = buildList {
         fun taken(course: String, med: String, day: LocalDate, h: Int, atH: Int, atM: Int = 0) =
-            add(DoseTaken(RecordId("d$course$day$h"), RecordId(course), com.laul.lauwell.core.thing.ThingId(med), day.atTime(h, 0), DoseOutcome.Taken, day.atTime(atH, atM)))
+            add(DoseTaken(RecordId("d$course$day$h"), RecordId(course), ThingId(med), day.atTime(h, 0), DoseOutcome.Taken, day.atTime(atH, atM)))
         taken("c1", "m1", today, 8, 8, 5)
         taken("c2", "m2", today, 8, 9, 20)
         taken("c3", "m3", today, 20, 20)
-        add(DoseTaken(RecordId("s"), RecordId("c2"), com.laul.lauwell.core.thing.ThingId("m2"), today.atTime(20, 0), DoseOutcome.Skipped, null))
-        add(DoseTaken(RecordId("p"), RecordId("c8"), com.laul.lauwell.core.thing.ThingId("m8"), null, DoseOutcome.Taken, today.atTime(14, 10)))
-        add(DoseTaken(RecordId("y"), RecordId("c6"), com.laul.lauwell.core.thing.ThingId("m6"), today.minusDays(1).atTime(20, 0), DoseOutcome.Taken, today.atTime(9, 30)))
+        add(DoseTaken(RecordId("s"), RecordId("c2"), ThingId("m2"), today.atTime(20, 0), DoseOutcome.Skipped, null))
+        add(DoseTaken(RecordId("p"), RecordId("c8"), ThingId("m8"), null, DoseOutcome.Taken, today.atTime(14, 10)))
+        add(DoseTaken(RecordId("y"), RecordId("c6"), ThingId("m6"), today.minusDays(1).atTime(20, 0), DoseOutcome.Taken, today.atTime(9, 30)))
     }
     val days = planDays(today.minusDays(2), today, Samples.all, doses)
     return HistoryState(historyDays(days, today), today.minusDays(2), hasMore = false)
@@ -294,7 +298,7 @@ private fun sampleHistory(): HistoryState {
 private fun HistoryPreview() {
     LauWellTheme {
         Column(Modifier.fillMaxSize().background(LauWellTheme.colors.bg)) {
-            HistoryContent(AppResult.Success(sampleHistory()), { Samples.today.atTime(21, 0) }, { _, _ -> }, { _, _ -> }, {})
+            HistoryContent(AppResult.Success(sampleHistory()), { Samples.today.atTime(21, 0) }, { _, _ -> }, { _, _ -> }, {}, {})
         }
     }
 }

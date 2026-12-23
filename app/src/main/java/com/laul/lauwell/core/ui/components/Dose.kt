@@ -303,9 +303,13 @@ enum class RailPosition { First, Middle, Last, Only }
  * drawn in `ink2`, the pending one in ink. An as-needed take ([asNeeded]) sits at the time it was taken, teal,
  * "As needed", with no control.
  *
- * @param scheduled the scheduled dose; its time heads the row.
+ * Today's Medications section uses the same row without the hour column ([showTime] off: the hour is in the
+ * section heading).
+ *
+ * @param scheduled the scheduled dose; its time heads the row when [showTime].
  * @param onChoice what the control picked; null shows the outcome only (a dose not due yet, an as-needed take).
  * @param showNow the control's clock ([DoseControl]): off on a past day's dose.
+ * @param onOpen a tap on the name or the strength: opens the medication in Care; null leaves them plain text.
  * @param now read when the clock is tapped: the take's time.
  */
 @Composable
@@ -320,6 +324,8 @@ fun DoseTimelineRow(
     asNeeded: Boolean = false,
     onChoice: ((DoseChoice) -> Unit)? = null,
     showNow: Boolean = true,
+    showTime: Boolean = true,
+    onOpen: (() -> Unit)? = null,
     now: () -> LocalDateTime = LocalDateTime::now,
 ) {
     val colors = LauWellTheme.colors
@@ -328,24 +334,30 @@ fun DoseTimelineRow(
         modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BasicText(
-            clockTime(scheduled),
-            style = type.metricSmall.copy(fontSize = 13.sp, lineHeight = 20.sp, color = colors.ink2),
-            maxLines = 1,
-            modifier = Modifier.width(TimelineTimeWidth).padding(top = 16.dp),
-        )
+        if (showTime) {
+            BasicText(
+                clockTime(scheduled),
+                style = type.metricSmall.copy(fontSize = 13.sp, lineHeight = 20.sp, color = colors.ink2),
+                maxLines = 1,
+                // Centred on the row, like the dot and the card's text line.
+                modifier = Modifier.width(TimelineTimeWidth).align(Alignment.CenterVertically),
+            )
+        }
         Box(
             Modifier
                 .width(14.dp)
                 .fillMaxHeight()
                 .drawBehind {
+                    // The rail starts at the first dot's top and stops at the last dot's bottom.
                     val x = 7.dp.toPx()
-                    val top = if (position == RailPosition.First || position == RailPosition.Only) 18.dp.toPx() else 0f
-                    val bottom = if (position == RailPosition.Last || position == RailPosition.Only) 30.dp.toPx() else size.height
+                    val half = 6.dp.toPx()
+                    val top = if (position == RailPosition.First || position == RailPosition.Only) size.height / 2 - half else 0f
+                    val bottom = if (position == RailPosition.Last || position == RailPosition.Only) size.height / 2 + half else size.height
                     if (bottom > top) drawLine(colors.lineSoft, Offset(x, top), Offset(x, bottom), strokeWidth = 2.dp.toPx())
                 },
+            contentAlignment = Alignment.CenterStart,
         ) {
-            DoseDot(state, Modifier.offset(x = 1.dp, y = 18.dp))
+            DoseDot(state, Modifier.offset(x = 1.dp))
         }
         Row(
             Modifier
@@ -361,20 +373,33 @@ fun DoseTimelineRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs),
         ) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
-                BasicText(
-                    name,
-                    style = type.item.copy(fontSize = 16.sp, lineHeight = 22.sp, color = if (state == DoseState.NotTaken) colors.ink else colors.ink2),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                )
-                BasicText(
-                    strength,
-                    style = type.metricSmall.copy(fontSize = 13.sp, color = colors.ink2),
-                    maxLines = 1,
-                    modifier = Modifier.alignByBaseline(),
-                )
+            // The tap target is the box; the text line inside it stays centred on the card (name and strength share a baseline).
+            Box(
+                Modifier
+                    .weight(1f)
+                    .then(
+                        if (onOpen == null) Modifier
+                        else Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Open $name", onClick = onOpen),
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(LauWellTheme.spacing.xs)) {
+                    BasicText(
+                        name,
+                        style = type.item.copy(fontSize = 16.sp, lineHeight = 22.sp, color = if (state == DoseState.NotTaken) colors.ink else colors.ink2),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    )
+                    BasicText(
+                        strength,
+                        style = type.metricSmall.copy(fontSize = 13.sp, color = colors.ink2),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
             }
             if (onChoice != null) {
                 DoseControl(name, state, takenAt, onChoice, showNow = showNow, now = now)

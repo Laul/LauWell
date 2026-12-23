@@ -131,6 +131,8 @@ fun LauWellNavHost(navController: NavHostController = rememberNavController()) {
                                         // highlighted while it is open, and Back returns to Today.
                                         onOpenMetric = { navController.navigate(Routes.metricDetail(it)) },
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                        // Like a metric: the medication belongs to Care (highlighted while open); Back returns to Today.
+                                        onOpenMedication = { navController.navigate(Routes.medicationDetail(it)) },
                                     )
                                 }
                             }

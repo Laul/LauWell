@@ -37,6 +37,7 @@ import com.laul.lauwell.core.ui.components.QuickLogChip
 import com.laul.lauwell.core.ui.components.ScreenColumn
 import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.theme.LauWellTheme
+import com.laul.lauwell.core.thing.ThingId
 import com.laul.lauwell.feature.log.LogEntrySheet
 import java.time.Clock
 import java.time.LocalDateTime
@@ -47,11 +48,11 @@ import java.time.format.DateTimeFormatter
  * quick-log chips (each opens its entry sheet) and the pinned metrics, each opening its detail
  * ([onOpenMetric]). On a phone: chips, then pinned tiles. On a wide window (the Fold open): the
  * dashboard of design v03 18a, the same metrics as widgets. Then the Medications section (the take due, each dose
- * recorded from its row; hidden when nothing is due today), under the dashboard on the Fold. The symptom check and
+ * recorded from its row, its name opening the medication ([onOpenMedication]); hidden when nothing is due today), under the dashboard on the Fold. The symptom check and
  * upcoming appointments come later.
  */
 @Composable
-fun TodayScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) {
+fun TodayScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit, onOpenMedication: (ThingId) -> Unit) {
     val viewModel = appViewModel {
         TodayViewModel(toggleRepository, pinnedMetrics, dailySummaries, healthSync, medicationRepository, Clock.systemDefaultZone())
     }
@@ -74,7 +75,7 @@ fun TodayScreen(onOpenMetric: (MetricId) -> Unit, onOpenSettings: () -> Unit) {
                 if (quickLog.isNotEmpty()) QuickLogRow(quickLog, onLog = { logging = it })
                 pinned?.takeIf { it.isNotEmpty() }?.let { metrics -> PinnedGrid(metrics, summaryOf, onOpenMetric) }
             }
-            take?.let { MedicationsSection(it, onChoice = viewModel::record, onAnotherTime = viewModel::recordAt) }
+            take?.let { MedicationsSection(it, onChoice = viewModel::record, onAnotherTime = viewModel::recordAt, onOpen = onOpenMedication) }
         }
     }
     LogEntrySheet(metric = logging, onDismiss = { logging = null })

@@ -71,7 +71,7 @@ import java.time.LocalTime
 fun MedicationsScreen(onBack: () -> Unit, onOpen: (ThingId) -> Unit, onAdd: () -> Unit) {
     val viewModel = appViewModel { MedicationsViewModel(medicationRepository, Clock.systemDefaultZone()) }
     val lists by viewModel.lists.collectAsStateWithLifecycle()
-    MedicationsContent(lists, onBack, onOpen, onAdd, history = { MedicationHistoryTab(it) })
+    MedicationsContent(lists, onBack, onOpen, onAdd, history = { MedicationHistoryTab(onOpen, it) })
 }
 
 @Composable

@@ -57,8 +57,7 @@ import com.laul.lauwell.core.ui.components.Section
 import com.laul.lauwell.core.ui.components.StrokeButton
 import com.laul.lauwell.core.ui.components.ValueRow
 import com.laul.lauwell.core.ui.components.monoSpans
-import com.laul.lauwell.core.ui.components.MenuAction
-import com.laul.lauwell.core.ui.components.MenuItem
+import com.laul.lauwell.core.ui.components.IconAction
 import com.laul.lauwell.core.ui.components.Switch
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -68,7 +67,7 @@ import java.time.LocalDate
 
 /**
  * A medication (design board 7): its pill, name and strength, the current course's schedule, the last 7 days and the
- * earlier courses; the header's "…" menu edits it ([onEdit]) or deletes it for good (a sheet asks twice, then [onDeleted]
+ * earlier courses; the header's two icons edit it ([onEdit]) or delete it for good (a sheet asks twice, then [onDeleted]
  * goes back), "End this medication" opens the end sheet (board 8). "Dose changed"
  * there goes on to the form ([onChangeDose]) for the new dose, which ends this course. An ended medication offers
  * "Take it again" ([onTakeAgain]) instead.
@@ -139,15 +138,11 @@ private fun DetailContent(
     val colors = LauWellTheme.colors
     val type = LauWellTheme.typography
     Column(Modifier.fillMaxSize()) {
-        TitleBar(null, onBack, backLabel = "Back to Medications") {
+        // Back, not "Back to Medications": the detail also opens from Today and from History.
+        TitleBar(null, onBack) {
             if (detail != null) {
-                MenuAction(
-                    "More for ${detail.medication.name}",
-                    listOf(
-                        MenuItem("Edit", R.drawable.ic_edit, onClick = onEdit),
-                        MenuItem("Delete", R.drawable.ic_delete, danger = true, onClick = onDelete),
-                    ),
-                )
+                IconAction(R.drawable.ic_edit, "Edit ${detail.medication.name}", onEdit)
+                IconAction(R.drawable.ic_delete, "Delete ${detail.medication.name}", onDelete)
             }
         }
         if (detail == null) return@Column
